@@ -75,9 +75,9 @@ export default function ContestsPage() {
 
   return (
     <div className="space-y-7">
-      <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+      <div className="workspace-page-header flex flex-col md:flex-row md:items-end md:justify-between gap-4">
         <div className="space-y-2">
-          <h1 className="text-3xl md:text-4xl font-bold tracking-tight">Contests & Competitions</h1>
+          <h1 className="workspace-page-title text-3xl md:text-4xl font-bold tracking-tight">Contests & Competitions</h1>
           <p className="text-lg text-muted-foreground leading-relaxed">Challenges, CTFs, hackathons, leaderboards, submissions.</p>
         </div>
         <div className="flex items-center gap-2.5 flex-wrap">
@@ -281,7 +281,7 @@ function StatCard({ icon: Icon, label, value, sub, accent, pulse }: any) {
             <Icon className="h-6 w-6" />
           </div>
         </div>
-        <div className="text-3xl md:text-4xl font-bold tracking-tight">{value}</div>
+        <div className="workspace-page-title text-3xl md:text-4xl font-bold tracking-tight">{value}</div>
         <div className="mt-1"><div className="text-lg font-medium">{label}</div><div className="text-sm text-muted-foreground">{sub}</div></div>
       </CardContent>
     </Card>

@@ -79,9 +79,9 @@ export default function ResearchPage() {
 
   return (
     <div className="space-y-7">
-      <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+      <div className="workspace-page-header flex flex-col md:flex-row md:items-end md:justify-between gap-4">
         <div className="space-y-2">
-          <h1 className="text-3xl md:text-4xl font-bold tracking-tight">Research Workspace</h1>
+          <h1 className="workspace-page-title text-3xl md:text-4xl font-bold tracking-tight">Research Workspace</h1>
           <p className="text-lg text-muted-foreground leading-relaxed">Pose questions, run experiments, record findings, collaborate on papers.</p>
         </div>
         <div className="flex items-center gap-2.5 flex-wrap">

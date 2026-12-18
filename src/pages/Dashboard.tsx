@@ -86,27 +86,35 @@ export default function Dashboard() {
 
   if (!teamId) {
     return (
-      <div className="max-w-3xl mx-auto text-center space-y-8 py-20">
-        <div className="mx-auto h-16 w-16 rounded-2xl bg-primary/15 text-primary grid place-items-center">
-          <Sparkles className="h-8 w-8" />
-        </div>
-        <div className="space-y-3">
-          <h1 className="text-4xl md:text-5xl font-bold tracking-tight">Pick or create a team</h1>
-          <p className="text-xl text-muted-foreground leading-relaxed">
-            TeamTrack data lives inside each team. Select one from the sidebar or create a new workspace to continue.
-          </p>
-        </div>
+      <div className="space-y-6">
+        <section className="dashboard-hero">
+          <div className="dashboard-hero-copy space-y-3">
+            <div className="hero-label"><span/> WORKSPACE OVERVIEW</div>
+            <h1 className="text-3xl md:text-4xl font-bold tracking-tight">Pick or create a team</h1>
+            <p className="hero-description max-w-xl">Select a team from the sidebar to open its projects, tasks, and conversations.</p>
+          </div>
+          <DashboardIllustration />
+        </section>
+        <div className="space-y-1"><div className="section-kicker">GET STARTED</div><h2 className="text-xl md:text-2xl">Your workspace</h2></div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="rounded-2xl border bg-card p-6 shadow-sm space-y-3">
+            <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary grid place-items-center"><Users size={20}/></div>
+            <h3 className="text-lg font-semibold">Select a team</h3>
+            <p className="text-sm text-muted-foreground">Use the team selector in the sidebar to switch to an existing workspace.</p>
+          </div>
         {currentUser?.globalRole === 'super_admin' && (
-          <div className="card-premium max-w-md mx-auto !rounded-xl text-left space-y-4">
+          <div className="rounded-2xl border bg-card p-6 shadow-sm space-y-4">
+            <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary grid place-items-center"><Sparkles size={20}/></div>
             <div>
               <h3 className="text-xl font-semibold">Create your first team</h3>
-              <p className="text-muted-foreground mt-1">Set up a workspace and start inviting team members.</p>
+              <p className="text-sm text-muted-foreground mt-1">Set up a workspace and start inviting team members.</p>
             </div>
-            <Button className="w-full h-12 !text-lg" onClick={() => setCreateOpen(true)}>
+            <Button className="h-10" onClick={() => setCreateOpen(true)}>
               Create team <ArrowRight className="h-5 w-5" />
             </Button>
           </div>
         )}
+        </div>
         <CreateTeamDialog open={createOpen} onOpenChange={setCreateOpen} />
       </div>
     )
@@ -131,29 +139,32 @@ export default function Dashboard() {
   ]
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
-        <div className="space-y-2">
-          <h1 className="text-3xl md:text-4xl font-bold tracking-tight">{greeting}</h1>
-          <p className="text-lg md:text-xl text-muted-foreground leading-relaxed">
+    <div className="workspace-dashboard space-y-7">
+      <section className="dashboard-hero">
+        <div className="dashboard-hero-copy space-y-3">
+          <div className="hero-label"><span/> WORKSPACE OVERVIEW</div>
+          <h1 className="text-3xl md:text-4xl font-bold tracking-tight">{greeting.replace(/[☀️✨🌙]/gu, '').trim()}</h1>
+          <p className="text-base md:text-lg leading-relaxed hero-description">
             {loading ? 'Loading your workspace…' : `You have ${stats.myTasks - stats.myCompleted} tasks in progress. ${stats.dueSoon} ${stats.dueSoon === 1 ? 'is' : 'are'} due soon.`}
           </p>
+          <div className="flex flex-wrap items-center gap-2 pt-2">
+            <Button className="h-10 hero-primary" asChild><Link to="/tasks?new=1"><CheckSquare2 className="h-4 w-4" /> New task</Link></Button>
+            <Button variant="outline" className="h-10 hero-secondary" asChild><Link to="/daily-logs"><Clock className="h-4 w-4" /> Submit daily log</Link></Button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" className="h-11" asChild><Link to="/daily-logs"><Clock className="h-4 w-4 mr-1.5" /> Submit daily log</Link></Button>
-          <Button className="h-11" asChild><Link to="/tasks?new=1"><CheckSquare2 className="h-4 w-4 mr-1.5" /> New task</Link></Button>
-        </div>
-      </div>
+        <DashboardIllustration />
+      </section>
+
+      <div className="space-y-1"><div className="section-kicker">WORKSPACE METRICS</div><h2 className="text-xl md:text-2xl">At a glance</h2></div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
         {loading ? (
           Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-36 rounded-2xl" />)
         ) : statCards.map(s => (
-          <Card key={s.label} className={cn('relative overflow-hidden border-2')}>
-            <div className={cn('absolute inset-0 bg-gradient-to-br opacity-50', s.accent)} />
+          <Card key={s.label} className="stat-surface relative overflow-hidden">
             <CardContent className="relative p-6">
               <div className="flex items-start justify-between mb-4">
-                <div className={cn('h-11 w-11 rounded-xl bg-background/80 grid place-items-center shadow-sm', s.color)}>
+                <div className={cn('h-10 w-10 rounded-xl grid place-items-center', s.accent, 'bg-gradient-to-br', s.color)}>
                   <s.icon className="h-5.5 w-5.5" style={{ width: 22, height: 22 }} />
                 </div>
                 <TrendingUp className="h-5 w-5 text-muted-foreground/60" />
@@ -383,6 +394,29 @@ export default function Dashboard() {
       </Card>
     </div>
   )
+}
+
+function DashboardIllustration() {
+  return <svg className="dashboard-art" viewBox="0 0 340 180" fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="dash-panel" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#789CFF"/><stop offset="1" stopColor="#4164D4"/></linearGradient>
+      <pattern id="dash-dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#B9CEFF" opacity=".4"/></pattern>
+    </defs>
+    <rect width="340" height="180" fill="url(#dash-dots)"/>
+    <g transform="translate(37 20) rotate(-6 120 70)">
+      <rect x="4" y="7" width="235" height="137" rx="13" fill="#102C76" opacity=".5"/>
+      <rect width="235" height="137" rx="13" fill="url(#dash-panel)" stroke="#A6BDFF"/>
+      <rect x="15" y="15" width="48" height="6" rx="3" fill="#E0E9FF"/>
+      <path d="M15 32h205" stroke="#AFC4FF" opacity=".6"/>
+      <rect x="15" y="44" width="91" height="78" rx="8" fill="#294DAE" opacity=".7"/>
+      <path d="m25 104 17-18 16 9 21-29 15 8" stroke="#D5E5FF" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+      <rect x="119" y="46" width="82" height="7" rx="3.5" fill="#DFE9FF"/>
+      <rect x="119" y="63" width="65" height="5" rx="2.5" fill="#BDD0FF"/>
+      <rect x="119" y="76" width="88" height="5" rx="2.5" fill="#BDD0FF"/>
+      <rect x="119" y="94" width="96" height="22" rx="6" fill="#90ABFF"/>
+    </g>
+    <g transform="translate(232 112) rotate(8)"><rect x="2" y="4" width="80" height="46" rx="9" fill="#17327F" opacity=".5"/><rect width="80" height="46" rx="9" fill="#E5EDFF"/><circle cx="15" cy="15" r="7" fill="#4169E8"/><path d="m12 15 2 2 4-5" stroke="white" strokeWidth="1.7" strokeLinecap="round"/><rect x="27" y="12" width="39" height="5" rx="2.5" fill="#6E88C6"/><rect x="10" y="28" width="55" height="5" rx="2.5" fill="#B5C9F5"/></g>
+  </svg>
 }
 
 function EmptyState({ title, hint, cta, href, icon: Icon }: { title: string; hint: string; cta: string; href: string; icon: any }) {

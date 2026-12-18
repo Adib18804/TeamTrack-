@@ -59,9 +59,9 @@ export default function ProjectsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+      <div className="workspace-page-header flex flex-col md:flex-row md:items-end md:justify-between gap-4">
         <div className="space-y-2">
-          <h1 className="text-3xl md:text-4xl font-bold tracking-tight">Projects</h1>
+          <h1 className="workspace-page-title text-3xl md:text-4xl font-bold tracking-tight">Projects</h1>
           <p className="text-lg text-muted-foreground leading-relaxed">Organize work into projects with objectives, tasks, members, and discussion.</p>
         </div>
         <div className="flex items-center gap-2.5">
@@ -182,7 +182,7 @@ function ProjectDetail({ project, tasks, members }: { project: Project; tasks: T
             <Link to="/projects" className="text-sm text-muted-foreground hover:text-primary inline-flex items-center">Projects <ChevronRight className="h-3.5 w-3.5" /></Link>
           </div>
           <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-3xl md:text-4xl font-bold tracking-tight">{project.name}</h1>
+            <h1 className="workspace-page-title text-3xl md:text-4xl font-bold tracking-tight">{project.name}</h1>
             <Badge className={cn('text-sm', getStatusColor(project.status))}>{formatStatusLabel(project.status)}</Badge>
           </div>
           <p className="text-lg text-muted-foreground leading-relaxed max-w-3xl">{project.description || 'No description yet.'}</p>

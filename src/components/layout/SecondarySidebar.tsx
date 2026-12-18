@@ -49,6 +49,8 @@ export default function SecondarySidebar({ className }: Props) {
   const path = location.pathname
   const section = path.split('/')[1] || 'dashboard'
 
+  if (!['chat', 'projects', 'learning', 'tasks', 'contests', 'research'].includes(section)) return null
+
   if (!teamId) {
     return (
       <aside className={cn('hidden lg:flex w-64 shrink-0 border-r-2 border-border bg-muted/20 flex-col p-5', className)}>
@@ -146,7 +148,7 @@ export default function SecondarySidebar({ className }: Props) {
 
   return (
     <aside className={cn(
-      'hidden lg:flex w-64 shrink-0 border-r-2 border-border bg-muted/20 flex-col overflow-hidden h-[calc(100vh-72px)] sticky top-[72px]',
+      'hidden xl:flex w-52 shrink-0 border-r border-border bg-card/50 flex-col overflow-hidden h-[calc(100vh-72px)] sticky top-[72px]',
       className
     )}>
       <div className="flex-1 overflow-y-auto scrollbar-thin p-5 space-y-6">

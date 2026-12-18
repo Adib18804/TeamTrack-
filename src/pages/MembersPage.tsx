@@ -151,9 +151,9 @@ export default function MembersPage() {
 
   return (
     <div className="space-y-7">
-      <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+      <div className="workspace-page-header flex flex-col md:flex-row md:items-end md:justify-between gap-4">
         <div className="space-y-2">
-          <h1 className="text-3xl md:text-4xl font-bold tracking-tight">Team Members</h1>
+          <h1 className="workspace-page-title text-3xl md:text-4xl font-bold tracking-tight">Team Members</h1>
           <p className="text-lg text-muted-foreground leading-relaxed">Manage roles, invite new contributors, see everyone's progress.</p>
         </div>
         {canManage && (
@@ -499,7 +499,7 @@ function StatCard({ icon, label, value, sub, bg, color }: any) {
           <div className={cn('h-12 w-12 rounded-xl grid place-items-center shadow-sm', bg, color)}>{icon}</div>
           <TrendingUp className="h-5 w-5 text-muted-foreground/60" />
         </div>
-        <div className="text-3xl md:text-4xl font-bold tracking-tight">{value}</div>
+        <div className="workspace-page-title text-3xl md:text-4xl font-bold tracking-tight">{value}</div>
         <div className="mt-1"><div className="text-lg font-medium">{label}</div><div className="text-sm text-muted-foreground leading-relaxed">{sub}</div></div>
       </CardContent>
     </Card>

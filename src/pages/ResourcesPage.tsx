@@ -105,9 +105,9 @@ export default function ResourcesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+      <div className="workspace-page-header flex flex-col md:flex-row md:items-end md:justify-between gap-4">
         <div className="space-y-2">
-          <h1 className="text-3xl md:text-4xl font-bold tracking-tight">Resource Library</h1>
+          <h1 className="workspace-page-title text-3xl md:text-4xl font-bold tracking-tight">Resource Library</h1>
           <p className="text-lg text-muted-foreground leading-relaxed">Courses, papers, tools, videos, and more — curated for your team.</p>
         </div>
         <div className="flex items-center gap-2.5">

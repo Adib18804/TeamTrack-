@@ -148,9 +148,9 @@ export default function TasksPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+      <div className="workspace-page-header flex flex-col md:flex-row md:items-end md:justify-between gap-4">
         <div className="space-y-2">
-          <h1 className="text-3xl md:text-4xl font-bold tracking-tight">Tasks</h1>
+          <h1 className="workspace-page-title text-3xl md:text-4xl font-bold tracking-tight">Tasks</h1>
           <p className="text-lg text-muted-foreground leading-relaxed">Manage work, track progress, and review submissions across your team.</p>
         </div>
         <div className="flex items-center gap-2.5">
@@ -445,4 +445,3 @@ function EmptyTasks({ hint = 'Create a task to start tracking work.' }: { hint?:
     </div>
   )
 }
-

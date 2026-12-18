@@ -101,7 +101,7 @@ export default function SettingsPage() {
         <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
           <Settings className="h-4 w-4" />Settings
         </div>
-        <h1 className="text-3xl md:text-4xl font-bold tracking-tight">Workspace settings</h1>
+        <h1 className="workspace-page-title text-3xl md:text-4xl font-bold tracking-tight">Workspace settings</h1>
         <p className="text-lg text-muted-foreground leading-relaxed">Manage your profile, theme, team, and preferences.</p>
       </div>
 

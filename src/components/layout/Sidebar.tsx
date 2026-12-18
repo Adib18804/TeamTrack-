@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, FolderKanban, CheckSquare2, GraduationCap, Library,
   Microscope, Trophy, BookOpen, MessageSquare, Calendar, Activity, BarChart3,
-  Settings, ChevronDown, Plus, Sparkles, Users, LogOut, Shield
+  Settings, ChevronDown, Plus, Users, LogOut, Shield, ClipboardList
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { cn, getInitials, getAvatarColor } from '@/lib/utils'
@@ -26,6 +26,8 @@ const NAV_ITEMS = [
   { to: '/contests', label: 'Contests', icon: Trophy },
   { to: '/knowledge', label: 'Knowledge Base', icon: BookOpen },
   { to: '/chat', label: 'Team Chat', icon: MessageSquare },
+  { to: '/members', label: 'Members', icon: Users },
+  { to: '/daily-logs', label: 'Daily logs', icon: ClipboardList },
   { to: '/calendar', label: 'Calendar', icon: Calendar },
   { to: '/activity', label: 'Activity', icon: Activity },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
@@ -33,9 +35,10 @@ const NAV_ITEMS = [
 
 interface Props {
   openCreateTeam?: () => void
+  mobile?: boolean
 }
 
-export default function Sidebar({ openCreateTeam }: Props) {
+export default function Sidebar({ openCreateTeam, mobile = false }: Props) {
   const { currentUser, currentTeamId, setCurrentTeamId, signOut, refreshCurrentUser } = useAuth()
   const navigate = useNavigate()
   const [teams, setTeams] = useState<Team[]>([])
@@ -58,20 +61,20 @@ export default function Sidebar({ openCreateTeam }: Props) {
   }
 
   return (
-    <aside className="hidden md:flex w-64 lg:w-72 shrink-0 border-r-2 border-sidebar-border bg-sidebar flex-col h-screen sticky top-0 overflow-hidden">
-      <div className="p-5 border-b-2 border-sidebar-border">
+    <aside className={cn('w-full shrink-0 border-r border-sidebar-border bg-sidebar flex-col h-screen sticky top-0 overflow-hidden', mobile ? 'flex' : 'hidden md:flex md:w-56 xl:w-64')}>
+      <div className="px-5 py-6">
         <NavLink to="/dashboard" className="flex items-center gap-3 group">
-          <div className="h-11 w-11 rounded-xl bg-primary text-primary-foreground grid place-items-center shadow-md group-hover:scale-105 transition-transform">
-            <Sparkles className="h-6 w-6" />
+          <div className="h-10 w-10 rounded-xl bg-primary text-primary-foreground grid place-items-center shadow-sm group-hover:scale-105 transition-transform">
+            <svg viewBox="0 0 36 36" className="h-7 w-7" fill="none" aria-hidden="true"><path d="M6 11.5 18 5l12 6.5L18 18 6 11.5Z" fill="currentColor"/><path d="m6 17 12 6.5L30 17v5L18 29 6 22v-5Z" fill="currentColor" opacity=".7"/></svg>
           </div>
           <div>
-            <div className="text-xl font-bold tracking-tight leading-tight">TeamTrack</div>
-            <div className="text-xs text-muted-foreground">Collaboration workspace</div>
+            <div className="text-xl font-bold tracking-tight leading-tight">TeamTrack<span className="text-primary">.</span></div>
+            <div className="text-xs text-muted-foreground">Team workspace</div>
           </div>
         </NavLink>
       </div>
 
-      <div className="px-4 py-4 border-b border-sidebar-border">
+      <div className="px-4 pb-5 border-b border-sidebar-border">
         {loadingTeams ? (
           <div className="space-y-2">
             <Skeleton className="h-10 w-full rounded-lg" />
@@ -79,7 +82,7 @@ export default function Sidebar({ openCreateTeam }: Props) {
         ) : (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="w-full flex items-center justify-between p-3 rounded-xl border-2 border-sidebar-border bg-background hover:bg-sidebar-accent transition-colors">
+              <button className="w-full flex items-center justify-between p-2.5 rounded-xl border border-sidebar-border bg-card hover:bg-sidebar-accent transition-colors">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="h-9 w-9 rounded-lg grid place-items-center font-bold text-sm shrink-0 text-white"
                     style={{ backgroundColor: currentTeam ? getAvatarColor(currentTeam.name) : '#64748b' }}>
@@ -118,22 +121,26 @@ export default function Sidebar({ openCreateTeam }: Props) {
         )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto scrollbar-thin px-3 py-4 space-y-1">
-        {NAV_ITEMS.map(item => (
+      <nav className="flex-1 overflow-y-auto scrollbar-thin px-3 py-4 space-y-1" aria-label="Workspace navigation">
+        <div className="px-3 pb-2 text-[10px] font-bold tracking-[0.16em] text-muted-foreground">WORKSPACE</div>
+        {NAV_ITEMS.map((item, index) => (
+          <div key={item.to}>
+          {index === 7 && <div className="px-3 pt-5 pb-2 text-[10px] font-bold tracking-[0.16em] text-muted-foreground">COLLABORATE</div>}
           <NavLink
             key={item.to}
             to={item.to}
             end={item.to === '/dashboard'}
             className={({ isActive }) => cn(
-              'group flex items-center gap-3 px-3.5 py-3 rounded-xl text-base font-medium transition-all',
+              'group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
               isActive
-                ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20'
+                ? 'bg-sidebar-accent text-primary font-semibold'
                 : 'text-sidebar-foreground hover:bg-sidebar-accent hover:translate-x-0.5'
             )}
           >
             <item.icon className="h-5 w-5 shrink-0" />
             <span className="truncate">{item.label}</span>
           </NavLink>
+          </div>
         ))}
         <div className="pt-5 mt-3 border-t border-sidebar-border space-y-1">
           {currentUser?.globalRole === 'super_admin' && (

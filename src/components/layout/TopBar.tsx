@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom'
-import { Search, Bell, Moon, Sun, Monitor, Menu, X } from 'lucide-react'
+import { Bell, Moon, Sun, Monitor, Menu, X } from 'lucide-react'
+import WorkspaceSearch from './WorkspaceSearch'
 import { useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -54,7 +55,7 @@ export default function TopBar({ onMobileMenuToggle, mobileOpen }: Props) {
   }
 
   return (
-    <header className="sticky top-0 z-40 h-16 md:h-[72px] bg-background/80 backdrop-blur-xl border-b-2 border-border px-4 md:px-6 flex items-center gap-3">
+    <header className="sticky top-0 z-40 h-16 md:h-[72px] bg-card/90 backdrop-blur-xl border-b border-border px-4 md:px-6 flex items-center gap-3">
       <button
         onClick={onMobileMenuToggle}
         className="md:hidden p-2 rounded-lg hover:bg-muted transition-colors"
@@ -83,14 +84,7 @@ export default function TopBar({ onMobileMenuToggle, mobileOpen }: Props) {
 
       <div className="flex-1" />
 
-      <div className="hidden lg:flex items-center relative w-80 xl:w-96">
-        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-        <input
-          placeholder="Search tasks, messages, resources…"
-          className="w-full h-11 pl-11 pr-4 rounded-xl border-2 border-input bg-muted/30 text-base placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-1 transition-all hover:bg-background"
-        />
-        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground bg-background border border-border rounded-md px-2 py-0.5">⌘K</span>
-      </div>
+      <WorkspaceSearch />
 
       <div className="flex items-center gap-1 md:gap-2">
         <TooltipProvider delayDuration={150}>
