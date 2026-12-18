@@ -18,6 +18,7 @@ import type { Team } from '@/types'
 
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/my-work', label: 'My work', icon: ClipboardList },
   { to: '/projects', label: 'Projects', icon: FolderKanban },
   { to: '/tasks', label: 'Tasks', icon: CheckSquare2 },
   { to: '/learning', label: 'Learning', icon: GraduationCap },
@@ -43,6 +44,7 @@ export default function Sidebar({ openCreateTeam, mobile = false }: Props) {
   const navigate = useNavigate()
   const [teams, setTeams] = useState<Team[]>([])
   const [loadingTeams, setLoadingTeams] = useState(true)
+  const [teamSearch, setTeamSearch] = useState('')
 
   useEffect(() => {
     if (!currentUser) return
@@ -80,7 +82,7 @@ export default function Sidebar({ openCreateTeam, mobile = false }: Props) {
             <Skeleton className="h-10 w-full rounded-lg" />
           </div>
         ) : (
-          <DropdownMenu>
+          <DropdownMenu onOpenChange={open => { if (!open) setTeamSearch('') }}>
             <DropdownMenuTrigger asChild>
               <button className="w-full flex items-center justify-between p-2.5 rounded-xl border border-sidebar-border bg-card hover:bg-sidebar-accent transition-colors">
                 <div className="flex items-center gap-3 min-w-0">
@@ -97,8 +99,9 @@ export default function Sidebar({ openCreateTeam, mobile = false }: Props) {
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-72 !p-2">
-              <DropdownMenuLabel className="px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground">Your teams</DropdownMenuLabel>
-              {teams.map(t => (
+              <DropdownMenuLabel className="px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground">Switch team</DropdownMenuLabel>
+              <input aria-label="Find a team" value={teamSearch} onChange={e => setTeamSearch(e.target.value)} onKeyDown={e => e.stopPropagation()} placeholder="Find a team…" className="mx-1 mb-2 h-9 w-[calc(100%-0.5rem)] rounded-lg border bg-background px-2 text-sm" />
+              {teams.filter(t => t.name.toLowerCase().includes(teamSearch.toLowerCase())).map(t => (
                 <DropdownMenuItem key={t.teamId} className={`!rounded-lg ${t.teamId === currentTeamId ? 'bg-accent' : ''}`} onClick={() => setCurrentTeamId(t.teamId)}>
                   <div className="h-8 w-8 rounded-md grid place-items-center text-xs font-bold text-white mr-3" style={{ backgroundColor: getAvatarColor(t.name) }}>
                     {getInitials(t.name)}
@@ -109,6 +112,7 @@ export default function Sidebar({ openCreateTeam, mobile = false }: Props) {
                   </div>
                 </DropdownMenuItem>
               ))}
+              {!teams.some(t => t.name.toLowerCase().includes(teamSearch.toLowerCase())) && <div className="px-2 py-3 text-sm text-muted-foreground">No matching teams</div>}
               <DropdownMenuSeparator />
               {currentUser?.globalRole === 'super_admin' && (
                 <DropdownMenuItem className="!rounded-lg" onClick={openCreateTeam}>
@@ -123,9 +127,9 @@ export default function Sidebar({ openCreateTeam, mobile = false }: Props) {
 
       <nav className="flex-1 overflow-y-auto scrollbar-thin px-3 py-4 space-y-1" aria-label="Workspace navigation">
         <div className="px-3 pb-2 text-[10px] font-bold tracking-[0.16em] text-muted-foreground">WORKSPACE</div>
-        {NAV_ITEMS.map((item, index) => (
+        {NAV_ITEMS.map(item => (
           <div key={item.to}>
-          {index === 7 && <div className="px-3 pt-5 pb-2 text-[10px] font-bold tracking-[0.16em] text-muted-foreground">COLLABORATE</div>}
+          {item.to === '/knowledge' && <div className="px-3 pt-5 pb-2 text-[10px] font-bold tracking-[0.16em] text-muted-foreground">COLLABORATE</div>}
           <NavLink
             key={item.to}
             to={item.to}

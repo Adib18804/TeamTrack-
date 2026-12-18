@@ -28,7 +28,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <div className="flex-1 min-w-0 flex flex-col">
           <TopBar mobileOpen={mobileOpen} onMobileMenuToggle={() => setMobileOpen(v => !v)} />
           <div className="flex-1 flex min-h-0">
-            <SecondarySidebar />
+            {!location.pathname.startsWith('/chat') && <SecondarySidebar />}
             <main className={cn(
               'flex-1 min-w-0 flex flex-col',
             )}>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   MessageSquare, Send, Smile, Paperclip, Hash, Megaphone, Search,
-  Pin, MoreHorizontal, Users as UsersIcon, Plus, X, ChevronDown, CornerUpLeft
+  Pin, MoreHorizontal, Users as UsersIcon, Plus, X, ChevronDown, CornerUpLeft, ArrowLeft, MessageCircle
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,8 +14,9 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/AuthContext'
 import {
-  COLLECTIONS, getCurrentTeamId, listTeamMembers, onSnapshot, query, sendMessage, toggleReaction
+  COLLECTIONS, getCurrentTeamId, listTeamMembers, onSnapshot, query, sendMessage, toggleReaction, togglePin
 } from '@/lib/dataService'
+import { useToast } from '@/hooks/use-toast'
 import type { ChatChannel, ChatMessage, User } from '@/types'
 import { cn, formatRelativeTime, formatDateTime, getInitials, getAvatarColor } from '@/lib/utils'
 import {
@@ -25,6 +26,7 @@ import CreateChannelDialog from '@/components/dialogs/CreateChannelDialog'
 
 export default function ChatPage() {
   const { currentUser } = useAuth()
+  const { toast } = useToast()
   const teamId = getCurrentTeamId()
   const [params, setParams] = useSearchParams()
   const currentChannelId = params.get('channel')
@@ -34,9 +36,15 @@ export default function ChatPage() {
   const [loading, setLoading] = useState(true)
   const [input, setInput] = useState('')
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null)
+  const [threadId, setThreadId] = useState<string | null>(null)
+  const [showPinned, setShowPinned] = useState(false)
+  const [channelSearch, setChannelSearch] = useState('')
+  const [sending, setSending] = useState(false)
+  const [visibleCount, setVisibleCount] = useState(50)
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const [isCreateChannelOpen, setIsCreateChannelOpen] = useState(false)
+  useEffect(() => { setThreadId(null); setReplyTo(null); setVisibleCount(50); setChannelSearch(''); setShowPinned(false) }, [currentChannelId])
 
   useEffect(() => {
     if (!teamId) return
@@ -58,9 +66,10 @@ export default function ChatPage() {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight
     }
-  }, [messages, currentChannelId])
+  }, [messages, currentChannelId, threadId])
 
   function setChannel(id: string) {
+    setThreadId(null); setReplyTo(null); setVisibleCount(50)
     const next = new URLSearchParams(params); next.set('channel', id); setParams(next)
   }
 
@@ -68,25 +77,45 @@ export default function ChatPage() {
   const channelMessages = useMemo(() => messages.filter(m => m.channelId === currentChannelId), [messages, currentChannelId])
   const messagesById = useMemo(() => { const m: Record<string, ChatMessage> = {}; messages.forEach(x => m[x.messageId] = x); return m }, [messages])
   const pinned = channelMessages.filter(m => m.isPinned)
+  const matchingMessages = channelSearch.trim() ? channelMessages.filter(m => m.content.toLowerCase().includes(channelSearch.trim().toLowerCase())) : channelMessages
+  const displayedMessages = threadId ? channelMessages.filter(m => m.messageId === threadId || m.replyTo === threadId) : matchingMessages.slice(-visibleCount)
+  const channelGroups = ['general', 'announcement', 'project', 'topic', 'research'] as const
 
   async function handleSend(e?: React.FormEvent) {
     e?.preventDefault()
-    if (!input.trim() || !teamId || !currentChannel || !currentUser) return
-    await sendMessage(currentChannel.channelId, teamId, currentUser.userId, input.trim(), replyTo?.messageId)
-    setInput(''); setReplyTo(null); inputRef.current?.focus()
+    if (!input.trim() || !teamId || !currentChannel || !currentUser || sending) return
+    setSending(true)
+    try {
+      await sendMessage(currentChannel.channelId, teamId, currentUser.userId, input.trim(), threadId || replyTo?.messageId || undefined)
+      setInput(''); setReplyTo(null); inputRef.current?.focus()
+    } catch {
+      toast({ title: 'Message could not be sent', description: 'Your draft is still here. Try again.', variant: 'destructive' })
+    } finally { setSending(false) }
   }
 
   async function handleReact(message: ChatMessage, emoji: string) {
     if (!currentUser) return
     await toggleReaction(message.messageId, emoji, currentUser.userId)
   }
+  async function handlePin(message: ChatMessage) {
+    try { await togglePin(message.messageId) } catch { toast({ title: 'Could not update pinned message', variant: 'destructive' }) }
+  }
+  const mentionTerm = input.match(/@([^\s@]*)$/)?.[1]
+  const mentionMatches = mentionTerm !== undefined ? members.filter(m => m.fullName.toLowerCase().includes(mentionTerm.toLowerCase())).slice(0, 5) : []
 
   const memberMap = useMemo(() => { const m: Record<string, User> = {}; members.forEach(x => m[x.userId] = x); return m }, [members])
 
   if (!teamId) return <NoTeamHint />
 
   return (
-    <div className="flex gap-5 h-[calc(100vh-72px-4rem)] -mt-2 mb-[-2rem]">
+    <div className="flex flex-col md:flex-row gap-3 md:gap-5 h-[calc(100dvh-72px-4rem)] -mt-2 mb-[-2rem]">
+      <div className="md:hidden flex items-center gap-2">
+        <select aria-label="Select chat channel" value={currentChannelId || ''} onChange={e => setChannel(e.target.value)} className="h-10 min-w-0 flex-1 rounded-xl border bg-card px-3 text-sm">
+          <option value="" disabled>Select channel</option>
+          {channelGroups.map(group => <optgroup key={group} label={group}>{channels.filter(c => c.type === group).map(c => <option key={c.channelId} value={c.channelId}># {c.name}</option>)}</optgroup>)}
+        </select>
+        <Button size="icon" variant="outline" aria-label="Create channel" onClick={() => setIsCreateChannelOpen(true)}><Plus size={18}/></Button>
+      </div>
       <div className="hidden md:flex w-64 shrink-0 flex-col gap-3 overflow-hidden">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold">Channels</h2>
@@ -95,7 +124,9 @@ export default function ChatPage() {
         <ScrollArea className="flex-1 -mr-2 pr-2">
           <div className="space-y-0.5">
             {loading ? Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10 rounded-lg" />) :
-              channels.map(ch => {
+              channelGroups.map(group => channels.some(ch => ch.type === group) && <div key={group} className="space-y-0.5">
+                <div className="px-3 pt-4 pb-1 text-[10px] font-bold uppercase tracking-[.14em] text-muted-foreground">{group}</div>
+                {channels.filter(ch => ch.type === group).map(ch => {
                 const unread = 0
                 const Icon = ch.type === 'announcement' ? Megaphone : Hash
                 const active = currentChannelId === ch.channelId
@@ -113,7 +144,8 @@ export default function ChatPage() {
                     {unread > 0 && <Badge className="text-[10px] px-1.5 h-5 min-w-5">{unread}</Badge>}
                   </button>
                 )
-              })
+                })}
+              </div>)
             }
           </div>
         </ScrollArea>
@@ -143,7 +175,7 @@ export default function ChatPage() {
               <div className="flex items-center gap-2 shrink-0">
                 <div className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-muted/50 border border-border">
                   <Search className="h-4 w-4 text-muted-foreground" />
-                  <input placeholder="Search channel" className="bg-transparent outline-none text-sm w-36" />
+                  <input aria-label="Search channel" value={channelSearch} onChange={e => { setChannelSearch(e.target.value); setThreadId(null) }} placeholder="Search channel" className="bg-transparent outline-none text-sm w-36" />
                 </div>
                 <Badge variant="outline" className="text-sm hidden sm:inline-flex"><UsersIcon className="h-3.5 w-3.5 mr-1" />{members.length}</Badge>
                 <DropdownMenu>
@@ -151,23 +183,25 @@ export default function ChatPage() {
                     <Button variant="ghost" size="icon" className="h-9 w-9 rounded-lg"><MoreHorizontal className="h-5 w-5" /></Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem className="!rounded-lg"><Pin className="h-4 w-4 mr-2" />View pinned ({pinned.length})</DropdownMenuItem>
-                    <DropdownMenuItem className="!rounded-lg">Notification preferences</DropdownMenuItem>
-                    <DropdownMenuItem className="!rounded-lg">Channel settings</DropdownMenuItem>
+                    <DropdownMenuItem className="!rounded-lg" onSelect={() => setShowPinned(v => !v)}><Pin className="h-4 w-4 mr-2" />View pinned ({pinned.length})</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
             </header>
 
             {pinned.length > 0 && (
-              <div className="px-5 py-2.5 bg-primary/5 border-b border-border flex items-center gap-2 text-sm">
+              <button onClick={() => setShowPinned(v => !v)} className="px-5 py-2.5 bg-primary/5 border-b border-border flex items-center gap-2 text-sm text-left">
                 <Pin className="h-4 w-4 text-primary shrink-0" />
                 <div className="truncate font-medium">📌 {pinned[0].content}</div>
                 <ChevronDown className="h-4 w-4 text-muted-foreground ml-auto shrink-0" />
-              </div>
+              </button>
             )}
+            {showPinned && <div className="border-b bg-muted/30 px-5 py-3 space-y-2"><div className="text-xs font-bold uppercase text-muted-foreground">Pinned messages</div>{pinned.length ? pinned.map(m => <button key={m.messageId} className="block w-full text-left truncate text-sm text-primary" onClick={() => { setThreadId(m.replyTo || m.messageId); setShowPinned(false) }}>{m.content}</button>) : <p className="text-sm text-muted-foreground">No pinned messages.</p>}</div>}
 
             <ScrollArea ref={scrollRef as any} className="flex-1">
+              {threadId && <button className="m-3 inline-flex items-center gap-2 text-sm text-primary" onClick={() => { setThreadId(null); setReplyTo(null) }}><ArrowLeft size={16}/> Back to channel</button>}
+              {!threadId && matchingMessages.length > visibleCount && <button className="m-3 text-sm text-primary" onClick={() => setVisibleCount(n => n + 50)}>Show earlier messages</button>}
+              {channelSearch && !displayedMessages.length && <p className="p-4 text-sm text-muted-foreground">No matching messages.</p>}
               <div className="px-4 md:px-6 py-5 space-y-0.5">
                 {channelMessages.length === 0 ? (
                   <div className="py-20 text-center max-w-md mx-auto space-y-3">
@@ -177,8 +211,8 @@ export default function ChatPage() {
                     <h3 className="text-2xl font-bold">Welcome to #{currentChannel.name}</h3>
                     <p className="text-muted-foreground leading-relaxed">{currentChannel.description || 'This is the start of the channel. Post something to kick things off!'}</p>
                   </div>
-                ) : channelMessages.map((m, i) => {
-                  const prev = channelMessages[i - 1]
+                ) : displayedMessages.map((m, i) => {
+                  const prev = displayedMessages[i - 1]
                   const grouped = prev && prev.userId === m.userId && (new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime()) < 5 * 60 * 1000 && !m.replyTo
                   const author = memberMap[m.userId]
                   const replyingTo = m.replyTo ? messagesById[m.replyTo] : undefined
@@ -191,6 +225,9 @@ export default function ChatPage() {
                       replyingTo={replyingTo ? { message: replyingTo, author: memberMap[replyingTo.userId] } : undefined}
                       isMine={currentUser?.userId === m.userId}
                       onReply={() => setReplyTo(m)}
+                      replyCount={channelMessages.filter(reply => reply.replyTo === m.messageId).length}
+                      onThread={() => { setThreadId(m.replyTo || m.messageId); setReplyTo(null) }}
+                      onPin={() => handlePin(m)}
                       onReact={(e) => handleReact(m, e)}
                       onQuote={(content) => setInput(content)}
                     />
@@ -211,9 +248,10 @@ export default function ChatPage() {
             )}
 
             <form onSubmit={handleSend} className="px-4 md:px-6 py-4 border-t-2 border-border">
+              {mentionMatches.length > 0 && <div className="mb-2 rounded-xl border bg-card p-2">{mentionMatches.map(member => <button type="button" key={member.userId} className="block w-full rounded-lg px-3 py-1.5 text-left text-sm hover:bg-accent" onClick={() => { setInput(value => value.replace(/@[^\s@]*$/, `@${member.fullName} `)); inputRef.current?.focus() }}>@{member.fullName}</button>)}</div>}
               <div className="flex items-end gap-2 p-2 rounded-2xl border-2 border-border focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/20 transition-all bg-background">
                 <div className="flex items-center gap-1 pl-1 pb-2 md:pb-0">
-                  <button type="button" className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="Attach"><Paperclip className="h-5 w-5" /></button>
+                  <button type="button" className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="Share a file link" onClick={() => { const link = window.prompt('Paste a file link'); if (link?.trim()) setInput(value => `${value}${value ? ' ' : ''}${link.trim()}`) }}><Paperclip className="h-5 w-5" /></button>
                 </div>
                 <Input
                   ref={inputRef}
@@ -224,8 +262,8 @@ export default function ChatPage() {
                   className="!border-0 !shadow-none !ring-0 !px-2 !py-2 !h-auto min-h-[40px] resize-none bg-transparent"
                 />
                 <div className="flex items-center gap-1 pb-2 md:pb-0">
-                  <button type="button" className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="Emoji" onClick={() => handleReact(({ messageId: 'emoji' } as any), '👍')}><Smile className="h-5 w-5" /></button>
-                  <Button type="submit" disabled={!input.trim()} variant={input.trim() ? 'default' : 'ghost'} size="icon" className="h-10 w-10 rounded-xl shrink-0">
+                  <DropdownMenu><DropdownMenuTrigger asChild><button type="button" className="p-2 rounded-lg hover:bg-muted text-muted-foreground" title="Add emoji"><Smile className="h-5 w-5" /></button></DropdownMenuTrigger><DropdownMenuContent align="end">{['👍', '❤️', '😂', '🎉', '🔥', '✅'].map(emoji => <DropdownMenuItem key={emoji} onSelect={() => setInput(value => value + emoji)}>{emoji}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>
+                  <Button type="submit" disabled={!input.trim() || sending} variant={input.trim() ? 'default' : 'ghost'} size="icon" className="h-10 w-10 rounded-xl shrink-0" aria-label="Send message">
                     <Send className="h-5 w-5" />
                   </Button>
                 </div>
@@ -240,9 +278,11 @@ export default function ChatPage() {
   )
 }
 
-function MessageRow({ message, author, grouped, replyingTo, isMine, onReply, onReact, onQuote }: {
+function MessageRow({ message, author, grouped, replyingTo, isMine, onReply, onReact, onQuote, replyCount, onThread, onPin }: {
   message: ChatMessage; author?: User; grouped: boolean; replyingTo?: { message: ChatMessage; author?: User };
   isMine: boolean; onReply: () => void; onReact: (emoji: string) => void; onQuote: (s: string) => void
+  replyCount: number; onThread: () => void
+  onPin: () => void
 }) {
   const [showActions, setShowActions] = useState(false)
   const emojis = ['👍', '❤️', '😂', '🎉', '🔥', '👀', '✅']
@@ -279,6 +319,7 @@ function MessageRow({ message, author, grouped, replyingTo, isMine, onReply, onR
           </div>
         )}
         <div className="text-base md:text-lg leading-relaxed whitespace-pre-wrap break-words">{message.content}</div>
+        {replyCount > 0 && <button className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-primary/10 px-2 py-1 text-xs font-medium text-primary" onClick={onThread}><MessageCircle size={14}/> {replyCount} {replyCount === 1 ? 'reply' : 'replies'}</button>}
         {Object.keys(message.reactions).length > 0 && (
           <div className="flex flex-wrap gap-1.5 mt-1.5">
             {Object.entries(message.reactions).map(([e, users]) => (
@@ -300,6 +341,8 @@ function MessageRow({ message, author, grouped, replyingTo, isMine, onReply, onR
         )}
       </div>
 
+      <button type="button" aria-label="Message actions" aria-expanded={showActions} onClick={() => setShowActions(value => !value)} className="self-start rounded-lg p-1 text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"><MoreHorizontal size={17}/></button>
+
       {showActions && (
         <div className="absolute right-2 -top-3 bg-card border-2 border-border rounded-xl shadow-lg flex items-center gap-0.5 p-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
           {emojis.slice(0, 5).map(e => (
@@ -307,6 +350,8 @@ function MessageRow({ message, author, grouped, replyingTo, isMine, onReply, onR
           ))}
           <div className="w-px h-6 bg-border mx-0.5" />
           <button onClick={onReply} className="h-8 px-2 rounded-lg hover:bg-muted inline-flex items-center gap-1 text-xs font-medium"><CornerUpLeft className="h-3.5 w-3.5" />Reply</button>
+          <button onClick={onThread} className="h-8 px-2 rounded-lg hover:bg-muted inline-flex items-center gap-1 text-xs font-medium"><MessageCircle size={14}/> Thread</button>
+          <button onClick={onPin} className="h-8 px-2 rounded-lg hover:bg-muted inline-flex items-center gap-1 text-xs font-medium"><Pin size={14}/> {message.isPinned ? 'Unpin' : 'Pin'}</button>
         </div>
       )}
     </div>

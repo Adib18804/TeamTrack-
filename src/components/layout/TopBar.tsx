@@ -12,7 +12,7 @@ import {
 import { useTheme } from '@/contexts/ThemeContext'
 import { cn, getInitials, getAvatarColor, formatRelativeTime } from '@/lib/utils'
 import { useEffect, useState as useReactState } from 'react'
-import { query, markNotificationsRead, onSnapshot, COLLECTIONS } from '@/lib/dataService'
+import { query, onSnapshot, COLLECTIONS } from '@/lib/dataService'
 import type { Notification } from '@/types'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -47,12 +47,6 @@ export default function TopBar({ onMobileMenuToggle, mobileOpen }: Props) {
     label: seg.charAt(0).toUpperCase() + seg.slice(1).replace(/-/g, ' '),
     to: '/' + arr.slice(0, i + 1).join('/')
   }))
-
-  async function handleOpenNotifs() {
-    if (currentUser) markNotificationsRead(currentUser.userId)
-    const updated = notifications.map(n => ({ ...n, isRead: true }))
-    setNotifications(updated)
-  }
 
   return (
     <header className="sticky top-0 z-40 h-16 md:h-[72px] bg-card/90 backdrop-blur-xl border-b border-border px-4 md:px-6 flex items-center gap-3">
@@ -117,7 +111,7 @@ export default function TopBar({ onMobileMenuToggle, mobileOpen }: Props) {
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <DropdownMenu open={notifOpen} onOpenChange={(o) => { setNotifOpen(o); if (o) handleOpenNotifs() }}>
+          <DropdownMenu open={notifOpen} onOpenChange={setNotifOpen}>
             <Tooltip>
               <TooltipTrigger asChild>
                 <DropdownMenuTrigger asChild>
@@ -163,6 +157,7 @@ export default function TopBar({ onMobileMenuToggle, mobileOpen }: Props) {
                 ))
               )}
             </ScrollArea>
+            <Link to="/notifications" className="block border-t px-5 py-3 text-center text-sm font-semibold text-primary hover:bg-muted/40" onClick={() => setNotifOpen(false)}>Open notification inbox</Link>
           </DropdownMenuContent>
           </DropdownMenu>
         </TooltipProvider>

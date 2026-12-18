@@ -8,6 +8,8 @@ import SignUp from './pages/auth/SignUp'
 import ResetPassword from './pages/auth/ResetPassword'
 import Onboarding from './pages/Onboarding'
 import Dashboard from './pages/Dashboard'
+import MyWorkPage from './pages/MyWorkPage'
+import NotificationsPage from './pages/NotificationsPage'
 import TasksPage from './pages/TasksPage'
 import ProjectsPage from './pages/ProjectsPage'
 import ChatPage from './pages/ChatPage'
@@ -60,6 +62,8 @@ export default function App() {
                 <AppLayout>
                   <Routes>
                     <Route path="dashboard" element={<Dashboard />} />
+            <Route path="my-work" element={<MyWorkPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
                     <Route path="tasks" element={<TasksPage />} />
                     <Route path="tasks/:id" element={<TaskDetailPage />} />
                     <Route path="projects" element={<ProjectsPage />} />
