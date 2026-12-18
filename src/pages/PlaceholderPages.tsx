@@ -39,7 +39,7 @@ function ModuleShell({ icon: Icon, title, subtitle, status, children, accentBg, 
             <Icon className="h-8 w-8" />
           </div>
           <div>
-            <h2 className="workspace-page-title text-3xl md:text-4xl font-bold tracking-tight">{title}</h2>
+            <h2 className="text-3xl md:text-4xl font-bold tracking-tight">{title}</h2>
           </div>
         </div>
         <p className="text-lg md:text-xl text-muted-foreground leading-relaxed mb-8">{subtitle}</p>
@@ -177,7 +177,7 @@ export function AnalyticsPage() {
             <CardContent className="p-5 md:p-6">
               <div className="text-sm md:text-base text-muted-foreground font-medium">{m.label}</div>
               <div className="mt-2 flex items-baseline gap-2 md:gap-3">
-                <div className="workspace-page-title text-3xl md:text-4xl font-bold tracking-tight">{m.value}</div>
+                <div className="text-3xl md:text-4xl font-bold tracking-tight">{m.value}</div>
                 <span className={cn('font-semibold text-sm md:text-base', m.color)}>{m.change}</span>
               </div>
               <div className="mt-4 flex items-end gap-1 h-14 md:h-16 rounded-lg bg-muted/50 p-2 overflow-hidden">
