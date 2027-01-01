@@ -5,7 +5,7 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 
 export default [
-  { ignores: ['dist/**', 'node_modules/**', '.npm-cache/**', '.publish-teamtrack/**', 'functions/lib/**', 'functions/node_modules/**'] },
+  { ignores: ['dist/**', 'node_modules/**', '.npm-cache/**', '.publish-teamtrack/**', 'backend/**', 'functions/lib/**', 'functions/node_modules/**'] },
   js.configs.recommended,
   { files: ['tailwind.config.js'], languageOptions: { globals: { require: 'readonly', module: 'readonly' } } },
   { files: ['**/*.ts', '**/*.tsx'], rules: { 'no-undef': 'off' } },
