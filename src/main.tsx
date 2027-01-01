@@ -1,16 +1,6 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  createUserWithEmailAndPassword,
-  onAuthStateChanged,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signInWithRedirect,
-  signOut,
-  updateProfile,
-  type User,
-} from 'firebase/auth'
-import {
   ArrowUp,
   Activity,
   ArrowDownLeft,
@@ -52,7 +42,7 @@ import {
   WorkloadWidget,
 } from './components/WorkspaceWidgets'
 import { downloadPreviewBackup } from './lib/previewBackup'
-import { auth, googleProvider, isFirebaseConfigured } from './lib/firebase'
+import { isSupabaseConfigured, supabase } from './lib/supabase'
 import {
   createTeam,
   createWorkspaceItem,
@@ -96,7 +86,27 @@ function TeamTrackLogo({ size = 24 }: { size?: number }) {
 const chatChannels = ['general', 'announcements', 'dev-chat']
 
 export function App() {
-  const [user, setUser] = useState<User | null>(null)
+interface AppUser {
+  uid: string
+  email: string | null
+  displayName: string | null
+}
+
+function mapSupabaseUser(u: { id: string; email?: string | null; user_metadata?: Record<string, unknown> } | null): AppUser | null {
+  if (!u) return null
+  const meta = u.user_metadata ?? {}
+  const fullName =
+    (typeof meta.full_name === 'string' && meta.full_name) ||
+    (typeof meta.name === 'string' && meta.name) ||
+    (u.email ? u.email.split('@')[0] : null)
+  return {
+    uid: u.id,
+    email: u.email ?? null,
+    displayName: fullName,
+  }
+}
+
+  const [user, setUser] = useState<AppUser | null>(null)
   const [enteredWorkspace, setEnteredWorkspace] = useState(false)
   const [teams, setTeams] = useState<Team[]>(DEFAULT_TEAMS)
   const [activeTeamId, setActiveTeamId] = useState<string>(DEFAULT_TEAMS[0].id)
@@ -171,11 +181,20 @@ export function App() {
   )
 
   useEffect(() => {
-    if (!auth) return
-    return onAuthStateChanged(auth, (u) => {
-      setUser(u)
-      if (u) setEnteredWorkspace(true)
+    if (!supabase) return
+    void supabase.auth.getSession().then(({ data }) => {
+      const mapped = mapSupabaseUser(data.session?.user ?? null)
+      setUser(mapped)
+      if (mapped) setEnteredWorkspace(true)
     })
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      const mapped = mapSupabaseUser(session?.user ?? null)
+      setUser(mapped)
+      if (mapped) setEnteredWorkspace(true)
+    })
+    return () => {
+      sub.subscription.unsubscribe()
+    }
   }, [])
 
   useEffect(() => {
@@ -348,59 +367,60 @@ export function App() {
   }
 
   async function handleGoogleAuth() {
-    if (!auth || !googleProvider) {
+    if (!supabase || !isSupabaseConfigured) {
       setAuthError('Cloud sign-in is not configured for this environment.')
       return
     }
     setAuthError('')
     try {
-      await signInWithPopup(auth, googleProvider)
-      setModal(null)
-      setToast('Signed in with Google')
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: window.location.origin,
+        },
+      })
+      if (error) throw error
     } catch (err: unknown) {
-      const code = (err as { code?: string })?.code
-      if (code === 'auth/popup-blocked') {
-        await signInWithRedirect(auth, googleProvider)
-        return
-      }
-      if (code === 'auth/unauthorized-domain') {
-        setAuthError(
-          'This domain is not authorized for Google Sign-In. Please contact the platform administrator to whitelist this domain.'
-        )
-        return
-      }
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        setAuthError('Google sign-in popup was closed before completing.')
-        return
-      }
       setAuthError(err instanceof Error ? err.message : 'Google sign-in failed')
     }
   }
 
   async function handleEmailAuth(e: React.FormEvent) {
     e.preventDefault()
-    if (!auth) {
+    if (!supabase || !isSupabaseConfigured) {
       setAuthError('Cloud authentication is not configured for this environment.')
       return
     }
     setAuthError('')
     try {
       if (authMode === 'register') {
-        const cred = await createUserWithEmailAndPassword(auth, authEmail.trim(), authPassword)
-        if (authName.trim()) {
-          await updateProfile(cred.user, { displayName: authName.trim() })
-        }
-        await saveUserProfile({
-          uid: cred.user.uid,
-          name: authName.trim(),
+        const { data, error } = await supabase.auth.signUp({
           email: authEmail.trim(),
-          university: authUniversity.trim(),
-          interestedDomain: authDomains.join(', ') || 'AI',
-          futureGoal: authGoal.trim(),
+          password: authPassword,
+          options: {
+            data: {
+              full_name: authName.trim(),
+            },
+          },
         })
-        setToast('Account created & profile saved')
+        if (error) throw error
+        if (data.user) {
+          await saveUserProfile({
+            uid: data.user.id,
+            name: authName.trim(),
+            email: authEmail.trim(),
+            university: authUniversity.trim(),
+            interestedDomain: authDomains.join(', ') || 'AI',
+            futureGoal: authGoal.trim(),
+          })
+        }
+        setToast(data.session ? 'Account created & profile saved' : 'Account created! Check your email to confirm.')
       } else {
-        await signInWithEmailAndPassword(auth, authEmail.trim(), authPassword)
+        const { error } = await supabase.auth.signInWithPassword({
+          email: authEmail.trim(),
+          password: authPassword,
+        })
+        if (error) throw error
         setToast('Signed in')
       }
       setAuthPassword('')
@@ -411,8 +431,8 @@ export function App() {
   }
 
   async function handleSignOut() {
-    if (!auth) return
-    await signOut(auth)
+    if (!supabase) return
+    await supabase.auth.signOut()
     setToast('Signed out')
   }
 
@@ -705,8 +725,8 @@ export function App() {
               <Shield size={11} /> {ROLE_META[activeTeam.role].label}
             </small>
           </div>
-          <span className={'sync-badge ' + (user && isFirebaseConfigured ? 'live' : '')}>
-            {user && isFirebaseConfigured ? 'Live' : 'Local'}
+          <span className={'sync-badge ' + (user && isSupabaseConfigured ? 'live' : '')}>
+            {user && isSupabaseConfigured ? 'Live' : 'Local'}
           </span>
         </div>
 
@@ -1011,7 +1031,7 @@ export function App() {
                     <span className="stat-icon green">
                       <Shield size={20} />
                     </span>
-                    <strong>{isFirebaseConfigured ? 'Connected' : 'Local'}</strong>
+                    <strong>{isSupabaseConfigured ? 'Connected' : 'Local'}</strong>
                     <span>Cloud Infrastructure</span>
                   </div>
                 </section>
