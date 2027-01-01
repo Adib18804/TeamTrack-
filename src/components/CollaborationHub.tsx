@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   CheckCircle2,
   MessageSquare,
@@ -9,63 +9,61 @@ import {
   ThumbsUp,
   X,
 } from 'lucide-react'
-import type { ChatMessage, Team, WorkspaceItem } from '../lib/dataService'
-
-export interface TaskComment {
-  id: string
-  author: string
-  text: string
-  createdAt: string
-}
-
-export interface ApprovalRequest {
-  id: string
-  teamId: string
-  requestedBy: string
-  action: string
-  target: string
-  reason: string
-  status: 'pending' | 'approved' | 'rejected'
-  createdAt: string
-}
+import {
+  addTaskComment,
+  createApprovalRequest,
+  decideApprovalRequest,
+  subscribeApprovals,
+  subscribeDecisions,
+  subscribeTaskComments,
+  type ApprovalRequestRecord,
+  type ChatMessage,
+  type TaskThreadComment,
+  type Team,
+  type WorkspaceItem,
+} from '../lib/dataService'
 
 export function TaskThreadModal({
   item,
   userName,
+  uid,
   onClose,
   notify,
 }: {
   item: WorkspaceItem
   userName: string
+  uid: string | null
   onClose: () => void
   notify: (msg: string) => void
 }) {
-  const storageKey = `teamtrack-task-thread-${item.id}`
-  const [comments, setComments] = useState<TaskComment[]>(() => {
-    try {
-      const raw = localStorage.getItem(storageKey)
-      return raw ? (JSON.parse(raw) as TaskComment[]) : []
-    } catch {
-      return []
-    }
-  })
+  const [comments, setComments] = useState<TaskThreadComment[]>([])
   const [draft, setDraft] = useState('')
 
-  function addComment(e: React.FormEvent) {
+  useEffect(() => {
+    const unsub = subscribeTaskComments(item.teamId, item.id, uid, setComments)
+    return () => unsub()
+  }, [item.teamId, item.id, uid])
+
+  async function addComment(e: React.FormEvent) {
     e.preventDefault()
     const text = draft.trim()
     if (!text) return
-    const next: TaskComment = {
-      id: `tc-${Date.now()}`,
-      author: userName,
-      text,
-      createdAt: new Date().toISOString(),
-    }
-    const updated = [...comments, next]
-    setComments(updated)
-    localStorage.setItem(storageKey, JSON.stringify(updated))
     setDraft('')
-    notify('Added to task thread')
+    try {
+      const saved = await addTaskComment(
+        {
+          teamId: item.teamId,
+          itemId: item.id,
+          author: userName,
+          text,
+        },
+        uid
+      )
+      if (!uid) setComments((prev) => [...prev, saved])
+      notify('Added to task thread')
+    } catch {
+      notify('Could not post thread reply')
+    }
   }
 
   return (
@@ -141,17 +139,14 @@ export function TaskThreadModal({
   )
 }
 
-export function DecisionsLogCard({ teamId }: { teamId: string }) {
+export function DecisionsLogCard({ teamId, uid }: { teamId: string; uid: string | null }) {
   const [query, setQuery] = useState('')
-  const decisions = useMemo(() => {
-    try {
-      const raw = localStorage.getItem('teamtrack-chat-v2')
-      const all = raw ? (JSON.parse(raw) as ChatMessage[]) : []
-      return all.filter((m) => m.teamId === teamId && (m.isDecision || m.pinned))
-    } catch {
-      return []
-    }
-  }, [teamId])
+  const [decisions, setDecisions] = useState<ChatMessage[]>([])
+
+  useEffect(() => {
+    const unsub = subscribeDecisions(teamId, uid, setDecisions)
+    return () => unsub()
+  }, [teamId, uid])
 
   const filtered = decisions.filter(
     (d) =>
@@ -216,33 +211,15 @@ export function DecisionsLogCard({ teamId }: { teamId: string }) {
 export function LeaderApprovalQueue({
   team,
   userName,
+  uid,
   notify,
 }: {
   team: Team
   userName: string
+  uid: string | null
   notify: (msg: string) => void
 }) {
-  const storageKey = `teamtrack-approvals-${team.id}`
-  const [requests, setRequests] = useState<ApprovalRequest[]>(() => {
-    try {
-      const raw = localStorage.getItem(storageKey)
-      if (raw) return JSON.parse(raw) as ApprovalRequest[]
-    } catch {
-      // ignore
-    }
-    return [
-      {
-        id: 'app-1',
-        teamId: team.id,
-        requestedBy: 'Alex Rivera (Co-Leader)',
-        action: 'Remove Member',
-        target: 'Inactive Guest',
-        reason: 'Completed semester project',
-        status: 'pending',
-        createdAt: new Date().toISOString(),
-      },
-    ]
-  })
+  const [requests, setRequests] = useState<ApprovalRequestRecord[]>([])
   const [action, setAction] = useState('Remove Member')
   const [target, setTarget] = useState('')
   const [reason, setReason] = useState('')
@@ -250,37 +227,46 @@ export function LeaderApprovalQueue({
   const isLeader = team.role === 'leader'
   const isCoLeader = team.role === 'co-leader'
 
-  function save(next: ApprovalRequest[]) {
-    setRequests(next)
-    localStorage.setItem(storageKey, JSON.stringify(next))
-  }
+  useEffect(() => {
+    const unsub = subscribeApprovals(team.id, uid, setRequests)
+    return () => unsub()
+  }, [team.id, uid])
 
-  function submitRequest(e: React.FormEvent) {
+  async function submitRequest(e: React.FormEvent) {
     e.preventDefault()
     if (!target.trim()) return
-    const next: ApprovalRequest = {
-      id: `app-${Date.now()}`,
-      teamId: team.id,
-      requestedBy: `${userName} (${team.role})`,
-      action,
-      target: target.trim(),
-      reason: reason.trim() || 'Requested via Co-Leader queue',
-      status: 'pending',
-      createdAt: new Date().toISOString(),
+    try {
+      const saved = await createApprovalRequest(
+        {
+          teamId: team.id,
+          requestedBy: `${userName} (${team.role})`,
+          action,
+          target: target.trim(),
+          reason: reason.trim() || 'Requested via Co-Leader queue',
+        },
+        uid
+      )
+      if (!uid) setRequests((prev) => [saved, ...prev])
+      setTarget('')
+      setReason('')
+      notify('Approval request sent to Team Leader')
+    } catch {
+      notify('Could not submit approval request')
     }
-    save([next, ...requests])
-    setTarget('')
-    setReason('')
-    notify('Approval request sent to Team Leader')
   }
 
-  function decide(id: string, status: 'approved' | 'rejected') {
+  async function decide(id: string, status: 'approved' | 'rejected') {
     if (!isLeader) {
       notify('Only the Team Leader can approve or reject sensitive actions')
       return
     }
-    save(requests.map((r) => (r.id === id ? { ...r, status } : r)))
-    notify(`Request ${status}`)
+    try {
+      await decideApprovalRequest(team.id, id, status, uid)
+      if (!uid) setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)))
+      notify(`Request ${status}`)
+    } catch {
+      notify('Could not update approval request')
+    }
   }
 
   return (
@@ -323,41 +309,47 @@ export function LeaderApprovalQueue({
       )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
-        {requests.map((r) => (
-          <div
-            key={r.id}
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 12,
-              padding: '10px 12px',
-              borderRadius: 10,
-              border: '1px solid var(--border)',
-              background: 'var(--bg-soft)',
-              flexWrap: 'wrap',
-            }}
-          >
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 600 }}>
-                {r.action}: <span style={{ color: 'var(--accent)' }}>{r.target}</span>
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--muted)' }}>
-                By {r.requestedBy} · {r.reason} · Status: <strong>{r.status.toUpperCase()}</strong>
-              </div>
-            </div>
-            {r.status === 'pending' && isLeader && (
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button type="button" className="primary" style={{ padding: '5px 10px', fontSize: 12 }} onClick={() => decide(r.id, 'approved')}>
-                  <ThumbsUp size={12} /> Approve
-                </button>
-                <button type="button" className="outline" style={{ padding: '5px 10px', fontSize: 12 }} onClick={() => decide(r.id, 'rejected')}>
-                  <ThumbsDown size={12} /> Reject
-                </button>
-              </div>
-            )}
+        {requests.length === 0 ? (
+          <div style={{ fontSize: 13, color: 'var(--muted)', padding: '10px 0' }}>
+            No pending approval requests for this team.
           </div>
-        ))}
+        ) : (
+          requests.map((r) => (
+            <div
+              key={r.id}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 12,
+                padding: '10px 12px',
+                borderRadius: 10,
+                border: '1px solid var(--border)',
+                background: 'var(--bg-soft)',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 600 }}>
+                  {r.action}: <span style={{ color: 'var(--accent)' }}>{r.target}</span>
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+                  By {r.requestedBy} · {r.reason} · Status: <strong>{r.status.toUpperCase()}</strong>
+                </div>
+              </div>
+              {r.status === 'pending' && isLeader && (
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button type="button" className="primary" style={{ padding: '5px 10px', fontSize: 12 }} onClick={() => decide(r.id, 'approved')}>
+                    <ThumbsUp size={12} /> Approve
+                  </button>
+                  <button type="button" className="outline" style={{ padding: '5px 10px', fontSize: 12 }} onClick={() => decide(r.id, 'rejected')}>
+                    <ThumbsDown size={12} /> Reject
+                  </button>
+                </div>
+              )}
+            </div>
+          ))
+        )}
       </div>
     </section>
   )

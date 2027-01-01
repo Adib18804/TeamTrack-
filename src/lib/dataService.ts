@@ -11,7 +11,8 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore'
-import { db, isFirebaseConfigured } from './firebase'
+import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage'
+import { db, isFirebaseConfigured, storage } from './firebase'
 
 export type Page =
   | 'Dashboard'
@@ -38,6 +39,8 @@ export interface Team {
   role: 'leader' | 'co-leader' | 'member'
   mode?: TeamMode
   plan?: TeamPlan
+  createdBy?: string
+  roles?: Record<string, 'leader' | 'co-leader' | 'member'>
 }
 
 export interface WorkspaceItem {
@@ -67,7 +70,8 @@ export interface ChatAttachment {
   name: string
   size: number
   type: string
-  dataUrl: string
+  url?: string
+  dataUrl?: string
 }
 
 export interface ChatMessage {
@@ -85,6 +89,28 @@ export interface ChatMessage {
     question: string
     options: PollOption[]
   }
+}
+
+export interface TaskThreadComment {
+  id: string
+  teamId: string
+  itemId: string
+  author: string
+  text: string
+  createdAt: string
+  uid?: string
+}
+
+export interface ApprovalRequestRecord {
+  id: string
+  teamId: string
+  requestedBy: string
+  action: string
+  target: string
+  reason: string
+  status: 'pending' | 'approved' | 'rejected'
+  createdAt: string
+  uid?: string
 }
 
 const TEAMS_KEY = 'teamtrack-teams-v2'
@@ -108,6 +134,16 @@ function readLocal<T>(key: string, fallback: T): T {
   }
 }
 
+function readLocalObject<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key)
+    if (!raw) return fallback
+    return JSON.parse(raw) as T
+  } catch {
+    return fallback
+  }
+}
+
 function writeLocal<T>(key: string, value: T) {
   try {
     localStorage.setItem(key, JSON.stringify(value))
@@ -126,7 +162,11 @@ export function subscribeTeams(uid: string | null, onData: (teams: Team[]) => vo
           onData(DEFAULT_TEAMS)
           return
         }
-        const teams = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Team, 'id'>) }))
+        const teams = snap.docs.map((d) => {
+          const data = d.data() as Omit<Team, 'id'>
+          const myRole = data.roles?.[uid] ?? data.role ?? 'member'
+          return { id: d.id, ...data, role: myRole }
+        })
         onData(teams)
       },
       () => onData(readLocal(TEAMS_KEY, DEFAULT_TEAMS))
@@ -142,16 +182,18 @@ export async function createTeam(
   mode: TeamMode = 'student',
 ): Promise<Team> {
   const clean = name.trim()
-  const initials = clean
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? '')
-    .join('') || 'TM'
+  const initials =
+    clean
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() ?? '')
+      .join('') || 'TM'
   const palette = ['#2563EB', '#10B981', '#F59E0B', '#6366F1', '#0EA5E9']
   const color = palette[clean.length % palette.length]
   const plan: TeamPlan = mode === 'student' ? 'free' : 'pro'
 
   if (isFirebaseConfigured && db && uid) {
+    const roles: Record<string, 'leader' | 'co-leader' | 'member'> = { [uid]: 'leader' }
     const ref = await addDoc(collection(db, 'teams'), {
       name: clean,
       initials,
@@ -160,9 +202,11 @@ export async function createTeam(
       mode,
       plan,
       members: [uid],
+      roles,
+      createdBy: uid,
       createdAt: serverTimestamp(),
     })
-    return { id: ref.id, name: clean, initials, color, role: 'leader', mode, plan }
+    return { id: ref.id, name: clean, initials, color, role: 'leader', mode, plan, createdBy: uid, roles }
   }
 
   const next: Team = { id: window.crypto.randomUUID(), name: clean, initials, color, role: 'leader', mode, plan }
@@ -297,6 +341,55 @@ export function subscribeMessages(
   return () => {}
 }
 
+export function subscribeDecisions(
+  teamId: string,
+  uid: string | null,
+  onData: (messages: ChatMessage[]) => void
+): () => void {
+  if (isFirebaseConfigured && db && uid) {
+    const q = query(collection(db, 'chatMessages'), where('teamId', '==', teamId))
+    return onSnapshot(
+      q,
+      (snap) => {
+        const decisions = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<ChatMessage, 'id'>) }))
+          .filter((m) => m.isDecision || m.pinned)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        onData(decisions)
+      },
+      () => {
+        const local = readLocal<ChatMessage[]>(CHAT_KEY, [])
+        onData(local.filter((m) => m.teamId === teamId && (m.isDecision || m.pinned)))
+      }
+    )
+  }
+  const local = readLocal<ChatMessage[]>(CHAT_KEY, [])
+  onData(local.filter((m) => m.teamId === teamId && (m.isDecision || m.pinned)))
+  return () => {}
+}
+
+export async function uploadChatAttachment(
+  teamId: string,
+  file: File
+): Promise<ChatAttachment> {
+  if (!isFirebaseConfigured || !storage) {
+    throw new Error('Cloud file storage is not available in preview mode.')
+  }
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
+  const path = `teams/${teamId}/chat/${Date.now()}_${safeName}`
+  const ref = storageRef(storage, path)
+  await uploadBytes(ref, file, {
+    contentType: file.type || 'application/octet-stream',
+  })
+  const url = await getDownloadURL(ref)
+  return {
+    name: file.name,
+    size: file.size,
+    type: file.type || 'application/octet-stream',
+    url,
+  }
+}
+
 export async function sendChatMessage(
   msg: Omit<ChatMessage, 'id' | 'createdAt'>,
   uid: string | null
@@ -317,6 +410,168 @@ export async function sendChatMessage(
   return next
 }
 
+export function subscribeTaskComments(
+  teamId: string,
+  itemId: string,
+  uid: string | null,
+  onData: (comments: TaskThreadComment[]) => void
+): () => void {
+  const storageKey = `teamtrack-task-thread-${itemId}`
+  if (isFirebaseConfigured && db && uid) {
+    const q = query(
+      collection(db, 'taskThreads'),
+      where('teamId', '==', teamId),
+      where('itemId', '==', itemId)
+    )
+    return onSnapshot(
+      q,
+      (snap) => {
+        const comments = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<TaskThreadComment, 'id'>) }))
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        onData(comments)
+      },
+      () => onData(readLocal<TaskThreadComment[]>(storageKey, []))
+    )
+  }
+  onData(readLocal<TaskThreadComment[]>(storageKey, []))
+  return () => {}
+}
+
+export async function addTaskComment(
+  comment: Omit<TaskThreadComment, 'id' | 'createdAt'>,
+  uid: string | null
+): Promise<TaskThreadComment> {
+  const createdAt = new Date().toISOString()
+  if (isFirebaseConfigured && db && uid) {
+    const ref = await addDoc(collection(db, 'taskThreads'), {
+      ...comment,
+      createdAt,
+      uid,
+    })
+    return { ...comment, id: ref.id, createdAt, uid }
+  }
+  const storageKey = `teamtrack-task-thread-${comment.itemId}`
+  const next: TaskThreadComment = { ...comment, id: `tc-${Date.now()}`, createdAt }
+  const existing = readLocal<TaskThreadComment[]>(storageKey, [])
+  writeLocal(storageKey, [...existing, next])
+  return next
+}
+
+export function subscribeApprovals(
+  teamId: string,
+  uid: string | null,
+  onData: (requests: ApprovalRequestRecord[]) => void
+): () => void {
+  const storageKey = `teamtrack-approvals-${teamId}`
+  if (isFirebaseConfigured && db && uid) {
+    const q = query(collection(db, 'approvalRequests'), where('teamId', '==', teamId))
+    return onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<ApprovalRequestRecord, 'id'>) }))
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        onData(list)
+      },
+      () => onData(readLocal<ApprovalRequestRecord[]>(storageKey, []))
+    )
+  }
+  onData(readLocal<ApprovalRequestRecord[]>(storageKey, []))
+  return () => {}
+}
+
+export async function createApprovalRequest(
+  req: Omit<ApprovalRequestRecord, 'id' | 'createdAt' | 'status'>,
+  uid: string | null
+): Promise<ApprovalRequestRecord> {
+  const createdAt = new Date().toISOString()
+  if (isFirebaseConfigured && db && uid) {
+    const ref = await addDoc(collection(db, 'approvalRequests'), {
+      ...req,
+      status: 'pending',
+      createdAt,
+      uid,
+    })
+    return { ...req, id: ref.id, status: 'pending', createdAt, uid }
+  }
+  const storageKey = `teamtrack-approvals-${req.teamId}`
+  const next: ApprovalRequestRecord = { ...req, id: `app-${Date.now()}`, status: 'pending', createdAt }
+  const existing = readLocal<ApprovalRequestRecord[]>(storageKey, [])
+  writeLocal(storageKey, [next, ...existing])
+  return next
+}
+
+export async function decideApprovalRequest(
+  teamId: string,
+  id: string,
+  status: 'approved' | 'rejected',
+  uid: string | null
+): Promise<void> {
+  if (isFirebaseConfigured && db && uid) {
+    await updateDoc(doc(db, 'approvalRequests', id), { status })
+    return
+  }
+  const storageKey = `teamtrack-approvals-${teamId}`
+  const existing = readLocal<ApprovalRequestRecord[]>(storageKey, [])
+  writeLocal(
+    storageKey,
+    existing.map((r) => (r.id === id ? { ...r, status } : r))
+  )
+}
+
+export function subscribeTeamModule<T>(
+  teamId: string,
+  moduleKey: string,
+  uid: string | null,
+  fallback: T,
+  onData: (value: T) => void
+): () => void {
+  const localKey = `teamtrack-mod-${teamId}__${moduleKey}`
+  if (isFirebaseConfigured && db && uid) {
+    const docRef = doc(db, 'teamModules', `${teamId}__${moduleKey}`)
+    return onSnapshot(
+      docRef,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as { payload?: T }
+          if (data.payload !== undefined) {
+            onData(data.payload)
+            return
+          }
+        }
+        onData(readLocalObject<T>(localKey, fallback))
+      },
+      () => onData(readLocalObject<T>(localKey, fallback))
+    )
+  }
+  onData(readLocalObject<T>(localKey, fallback))
+  return () => {}
+}
+
+export async function saveTeamModule<T>(
+  teamId: string,
+  moduleKey: string,
+  payload: T,
+  uid: string | null
+): Promise<void> {
+  const localKey = `teamtrack-mod-${teamId}__${moduleKey}`
+  writeLocal(localKey, payload)
+  if (isFirebaseConfigured && db && uid) {
+    await setDoc(
+      doc(db, 'teamModules', `${teamId}__${moduleKey}`),
+      {
+        teamId,
+        moduleKey,
+        payload,
+        updatedAt: serverTimestamp(),
+        updatedBy: uid,
+      },
+      { merge: true }
+    )
+  }
+}
+
 export interface UserProfile {
   uid: string
   name: string
@@ -329,10 +584,14 @@ export interface UserProfile {
 export async function saveUserProfile(profile: UserProfile): Promise<void> {
   writeLocal('teamtrack-user-profile-v1', [profile])
   if (isFirebaseConfigured && db && profile.uid) {
-    await setDoc(doc(db, 'users', profile.uid), {
-      ...profile,
-      updatedAt: serverTimestamp(),
-    }, { merge: true })
+    await setDoc(
+      doc(db, 'users', profile.uid),
+      {
+        ...profile,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    )
   }
 }
 

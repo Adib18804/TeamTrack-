@@ -1,50 +1,72 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    function signedIn() { return request.auth != null; }
-    function userProfile() {
-      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data;
+    function signedIn() {
+      return request.auth != null;
     }
+
+    // Strict Team Isolation & Zero Super Admin Visibility:
+    // Super Admins are intentionally excluded from accessing private team files.
+    function teamDoc(teamId) {
+      return firestore.get(/databases/(default)/documents/teams/$(teamId)).data;
+    }
+
     function teamMember(teamId) {
       return signedIn() && (
-        userProfile().globalRole == 'super_admin' ||
-        userProfile().teamMemberships[teamId] != null
+        (teamDoc(teamId).members is list && request.auth.uid in teamDoc(teamId).members) ||
+        (teamDoc(teamId).roles is map && teamDoc(teamId).roles[request.auth.uid] != null)
       );
     }
+
     function teamAdmin(teamId) {
       return signedIn() && (
-        userProfile().globalRole == 'super_admin' ||
-        userProfile().teamMemberships[teamId] == 'team_admin'
+        teamDoc(teamId).createdBy == request.auth.uid ||
+        (teamDoc(teamId).roles is map && teamDoc(teamId).roles[request.auth.uid] in ['leader', 'co-leader'])
       );
     }
+
     function allowedType(fileName) {
       return request.resource.contentType.matches(
         'image/(jpeg|png|gif|webp)|application/pdf|application/msword|application/vnd\\.openxmlformats-officedocument\\.wordprocessingml\\.document|application/vnd\\.ms-excel|application/vnd\\.openxmlformats-officedocument\\.spreadsheetml\\.sheet|application/vnd\\.ms-powerpoint|application/vnd\\.openxmlformats-officedocument\\.presentationml\\.presentation|text/plain|text/csv|text/markdown'
-      ) || (request.resource.contentType.matches('application/(x-)?zip(-compressed)?') && fileName.matches('.*\\.zip')) ||
-        (request.resource.contentType == 'application/octet-stream' && fileName.matches('.*\\.zip'));
+      ) ||
+      (request.resource.contentType.matches('application/(x-)?zip(-compressed)?') && fileName.matches('.*\\.zip')) ||
+      (request.resource.contentType == 'application/octet-stream' && fileName.matches('.*\\.zip'));
     }
+
     function validUpload(fileName) {
-      return request.resource.size > 0 && request.resource.size <= 10 * 1024 * 1024 && allowedType(fileName);
+      return request.resource.size > 0 &&
+        request.resource.size <= 10 * 1024 * 1024 &&
+        allowedType(fileName);
     }
 
     match /users/{userId}/avatars/{fileName} {
-      allow read: if signedIn();
-      allow create, update: if signedIn() && request.auth.uid == userId && validUpload(fileName) && request.resource.contentType.matches('image/(jpeg|png|gif|webp)');
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow create, update: if signedIn() && request.auth.uid == userId &&
+        validUpload(fileName) &&
+        request.resource.contentType.matches('image/(jpeg|png|gif|webp)');
       allow delete: if signedIn() && request.auth.uid == userId;
     }
+
     match /teams/{teamId}/team-logos/{fileName} {
       allow read: if teamMember(teamId);
-      allow create, update: if teamAdmin(teamId) && validUpload(fileName) && request.resource.contentType.matches('image/(jpeg|png|gif|webp)');
+      allow create, update: if teamAdmin(teamId) &&
+        validUpload(fileName) &&
+        request.resource.contentType.matches('image/(jpeg|png|gif|webp)');
       allow delete: if teamAdmin(teamId);
     }
-    match /teams/{teamId}/{allPaths=**} {
-      allow read: if teamMember(teamId);
-    }
+
     match /teams/{teamId}/{category}/{fileName} {
       allow read: if teamMember(teamId);
-      allow create, update: if category in ['chat', 'tasks', 'resources', 'research'] && teamMember(teamId) && validUpload(fileName);
-      allow delete: if category in ['chat', 'tasks', 'resources', 'research'] && teamMember(teamId);
+      allow create, update: if category in ['chat', 'tasks', 'resources', 'research'] &&
+        teamMember(teamId) &&
+        validUpload(fileName);
+      allow delete: if category in ['chat', 'tasks', 'resources', 'research'] &&
+        teamMember(teamId);
+    }
+
+    // Deny everything else by default
+    match /{allPaths=**} {
+      allow read, write: if false;
     }
   }
 }
-

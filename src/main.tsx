@@ -351,7 +351,7 @@ export function App() {
 
   async function handleGoogleAuth() {
     if (!auth || !googleProvider) {
-      setAuthError('Firebase is not configured in .env.local')
+      setAuthError('Cloud sign-in is not configured for this environment.')
       return
     }
     setAuthError('')
@@ -367,7 +367,7 @@ export function App() {
       }
       if (code === 'auth/unauthorized-domain') {
         setAuthError(
-          'This domain is not authorized for Google Sign-In. Add it in Firebase Console → Authentication → Settings → Authorized domains.'
+          'This domain is not authorized for Google Sign-In. Please contact the platform administrator to whitelist this domain.'
         )
         return
       }
@@ -382,7 +382,7 @@ export function App() {
   async function handleEmailAuth(e: React.FormEvent) {
     e.preventDefault()
     if (!auth) {
-      setAuthError('Firebase is not configured in .env.local')
+      setAuthError('Cloud authentication is not configured for this environment.')
       return
     }
     setAuthError('')
@@ -991,7 +991,7 @@ export function App() {
                       <span /> SYSTEM SUPER ADMIN
                     </div>
                     <h1>Platform Administration</h1>
-                    <p>Oversee teams, Firebase sync status, and workspace health across TeamTrack.</p>
+                    <p>Oversee platform health, cloud sync status, and aggregate workspace metrics. Private team chats, files, and resources remain strictly isolated.</p>
                   </div>
                 </div>
                 <section className="stats">
@@ -1014,7 +1014,7 @@ export function App() {
                       <Shield size={20} />
                     </span>
                     <strong>{isFirebaseConfigured ? 'Connected' : 'Local'}</strong>
-                    <span>Firebase (teamtrack-1bfdb)</span>
+                    <span>Cloud Infrastructure</span>
                   </div>
                 </section>
                 <section className="panel full-panel">
@@ -1052,7 +1052,7 @@ export function App() {
                 </Suspense>
               </ErrorBoundary>
             ) : page === 'ProSuite' ? (
-              <ProModeView team={activeTeam} onToast={setToast} />
+              <ProModeView team={activeTeam} uid={user?.uid ?? null} onToast={setToast} />
             ) : (
               <>
                 <div className="page-heading">
@@ -1103,8 +1103,8 @@ export function App() {
                 </section>
                 {page === 'Activity' && (
                   <div style={{ display: 'grid', gap: 16, marginTop: 16 }}>
-                    <DecisionsLogCard teamId={activeTeam.id} />
-                    <LeaderApprovalQueue team={activeTeam} userName={user?.displayName || 'Guest'} notify={setToast} />
+                    <DecisionsLogCard teamId={activeTeam.id} uid={user?.uid ?? null} />
+                    <LeaderApprovalQueue team={activeTeam} userName={user?.displayName || 'Guest'} uid={user?.uid ?? null} notify={setToast} />
                   </div>
                 )}
               </>
@@ -1370,6 +1370,7 @@ export function App() {
         <TaskThreadModal
           item={threadItem}
           userName={user?.displayName || 'Guest'}
+          uid={user?.uid ?? null}
           onClose={() => setThreadItem(null)}
           notify={setToast}
         />

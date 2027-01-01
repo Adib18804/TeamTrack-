@@ -4,6 +4,7 @@ import {
   sendChatMessage,
   subscribeMessages,
   updateChatMessage,
+  uploadChatAttachment,
   type ChatAttachment,
   type ChatMessage,
 } from '../lib/dataService'
@@ -17,6 +18,9 @@ interface ChatPageProps {
   notify: (msg: string) => void
 }
 
+const MAX_CLOUD_BYTES = 10 * 1024 * 1024
+const MAX_LOCAL_BYTES = 1.5 * 1024 * 1024
+
 export default function ChatPage({ teamId, teamName, channel, userName, uid, notify }: ChatPageProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
@@ -25,6 +29,7 @@ export default function ChatPage({ teamId, teamName, channel, userName, uid, not
   const [pollOptions, setPollOptions] = useState('Yes, Looks good, Needs changes')
   const [repoUrl, setRepoUrl] = useState(() => localStorage.getItem(`teamtrack-repo-${teamId}`) || '')
   const [attachment, setAttachment] = useState<ChatAttachment | null>(null)
+  const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const bottomRef = useRef<HTMLDivElement | null>(null)
 
@@ -42,7 +47,7 @@ export default function ChatPage({ teamId, teamName, channel, userName, uid, not
   async function handleSend(e: React.FormEvent) {
     e.preventDefault()
     const text = draft.trim()
-    if (!text && !attachment) return
+    if ((!text && !attachment) || uploading) return
     setDraft('')
     const pendingAttachment = attachment
     setAttachment(null)
@@ -64,11 +69,48 @@ export default function ChatPage({ teamId, teamName, channel, userName, uid, not
     }
   }
 
-  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
+    e.target.value = ''
     if (!file) return
-    if (file.size > 1.5 * 1024 * 1024) {
-      notify('File must be under 1.5 MB for instant chat sharing')
+
+    if (uid) {
+      if (file.size > MAX_CLOUD_BYTES) {
+        notify('File must be 10 MB or smaller')
+        return
+      }
+      setUploading(true)
+      try {
+        const uploaded = await uploadChatAttachment(teamId, file)
+        setAttachment(uploaded)
+        notify('File ready to send')
+      } catch {
+        // Fallback for small files when cloud storage is unavailable
+        if (file.size <= MAX_LOCAL_BYTES) {
+          const reader = new FileReader()
+          reader.onload = () => {
+            if (typeof reader.result === 'string') {
+              setAttachment({
+                name: file.name,
+                size: file.size,
+                type: file.type || 'application/octet-stream',
+                dataUrl: reader.result,
+              })
+            }
+          }
+          reader.readAsDataURL(file)
+          notify('Cloud storage unavailable; attached inline')
+        } else {
+          notify('Could not upload file. Ensure it is an allowed type under 10 MB.')
+        }
+      } finally {
+        setUploading(false)
+      }
+      return
+    }
+
+    if (file.size > MAX_LOCAL_BYTES) {
+      notify('Guest preview supports files up to 1.5 MB. Sign in for 10 MB uploads.')
       return
     }
     const reader = new FileReader()
@@ -83,7 +125,6 @@ export default function ChatPage({ teamId, teamName, channel, userName, uid, not
       }
     }
     reader.readAsDataURL(file)
-    e.target.value = ''
   }
 
   async function handleMarkDecision(m: ChatMessage) {
@@ -216,6 +257,7 @@ export default function ChatPage({ teamId, teamName, channel, userName, uid, not
         ) : (
           messages.map((m) => {
             const totalVotes = m.poll ? m.poll.options.reduce((sum, o) => sum + o.votes.length, 0) : 0
+            const fileHref = m.attachment?.url || m.attachment?.dataUrl
             return (
               <div className={'discord-msg ' + (m.pinned ? 'is-pinned' : '')} key={m.id}>
                 <div className="discord-avatar">{m.avatar}</div>
@@ -243,7 +285,7 @@ export default function ChatPage({ teamId, teamName, channel, userName, uid, not
                     </button>
                   </div>
                   <p>{m.text}</p>
-                  {m.attachment && (
+                  {m.attachment && fileHref && (
                     <div
                       style={{
                         marginTop: 8,
@@ -256,7 +298,7 @@ export default function ChatPage({ teamId, teamName, channel, userName, uid, not
                     >
                       {m.attachment.type.startsWith('image/') ? (
                         <img
-                          src={m.attachment.dataUrl}
+                          src={fileHref}
                           alt={m.attachment.name}
                           style={{ maxWidth: '100%', maxHeight: 200, borderRadius: 6, display: 'block', marginBottom: 6 }}
                         />
@@ -272,7 +314,9 @@ export default function ChatPage({ teamId, teamName, channel, userName, uid, not
                           </span>
                         </div>
                         <a
-                          href={m.attachment.dataUrl}
+                          href={fileHref}
+                          target={m.attachment.url ? '_blank' : undefined}
+                          rel={m.attachment.url ? 'noopener noreferrer' : undefined}
                           download={m.attachment.name}
                           className="outline"
                           style={{ padding: '4px 8px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}
@@ -365,7 +409,8 @@ export default function ChatPage({ teamId, teamName, channel, userName, uid, not
         <button
           type="button"
           className="outline"
-          title="Attach file (max 1.5 MB)"
+          title={uid ? 'Attach file (max 10 MB)' : 'Attach file (max 1.5 MB preview)'}
+          disabled={uploading}
           onClick={() => fileInputRef.current?.click()}
         >
           <Paperclip size={16} />
@@ -381,10 +426,10 @@ export default function ChatPage({ teamId, teamName, channel, userName, uid, not
         <input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder={`Message #${channel}`}
+          placeholder={uploading ? 'Uploading attachment...' : `Message #${channel}`}
           aria-label={`Message #${channel}`}
         />
-        <button type="submit" className="primary" aria-label="Send message">
+        <button type="submit" className="primary" aria-label="Send message" disabled={uploading}>
           <Send size={16} />
         </button>
       </form>

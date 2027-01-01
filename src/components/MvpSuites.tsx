@@ -13,12 +13,19 @@ import {
   Square,
   Users,
 } from 'lucide-react'
+import { saveTeamModule, subscribeTeamModule } from '../lib/dataService'
 
 interface CapRow {
   id: string
   holder: string
   role: string
   equity: number
+}
+
+interface StartupExtraState {
+  capTable: CapRow[]
+  cashBalance: number
+  monthlyBurn: number
 }
 
 interface CitationItem {
@@ -30,25 +37,87 @@ interface CitationItem {
   note: string
 }
 
-export function StartupExtraSuite({
-  teamName,
-  onToast,
-}: {
-  teamName: string
-  onToast: (msg: string) => void
-}) {
-  const [capTable, setCapTable] = useState<CapRow[]>([
+interface HackathonCheck {
+  id: string
+  label: string
+  done: boolean
+}
+
+interface HackathonState {
+  targetDate: string
+  checks: HackathonCheck[]
+}
+
+const DEFAULT_STARTUP_EXTRA: StartupExtraState = {
+  capTable: [
     { id: 'c1', holder: 'Founder 1 (CEO)', role: 'Common', equity: 55 },
     { id: 'c2', holder: 'Founder 2 (CTO)', role: 'Common', equity: 35 },
     { id: 'c3', holder: 'ESOP Pool', role: 'Options', equity: 10 },
-  ])
+  ],
+  cashBalance: 24000,
+  monthlyBurn: 2000,
+}
+
+const DEFAULT_CITATIONS: CitationItem[] = [
+  {
+    id: 'cit-1',
+    identifier: '10.1038/s41586-021-03819-2',
+    title: 'Highly accurate protein structure prediction with AlphaFold',
+    authors: 'Jumper et al.',
+    year: '2021',
+    note: 'Core architecture reference for our benchmark.',
+  },
+]
+
+function defaultTargetDate(): string {
+  const d = new Date()
+  d.setDate(d.getDate() + 3)
+  return d.toISOString().slice(0, 16)
+}
+
+const DEFAULT_HACKATHON: HackathonState = {
+  targetDate: defaultTargetDate(),
+  checks: [
+    { id: 'repo', label: 'GitHub Repo & README', done: true },
+    { id: 'slides', label: 'Pitch Slides', done: false },
+    { id: 'video', label: '2-Min Demo Video', done: false },
+    { id: 'docs', label: 'Architecture Docs', done: true },
+  ],
+}
+
+export function StartupExtraSuite({
+  teamId,
+  teamName,
+  uid,
+  onToast,
+}: {
+  teamId: string
+  teamName: string
+  uid: string | null
+  onToast: (msg: string) => void
+}) {
+  const [state, setState] = useState<StartupExtraState>(DEFAULT_STARTUP_EXTRA)
   const [holder, setHolder] = useState('')
   const [equity, setEquity] = useState('5')
-  const [cashBalance, setCashBalance] = useState(24000)
-  const [monthlyBurn, setMonthlyBurn] = useState(2000)
   const [portalOpen, setPortalOpen] = useState(false)
 
-  const runwayMonths = monthlyBurn > 0 ? (cashBalance / monthlyBurn).toFixed(1) : '∞'
+  useEffect(() => {
+    const unsub = subscribeTeamModule<StartupExtraState>(
+      teamId,
+      'startup_extra',
+      uid,
+      DEFAULT_STARTUP_EXTRA,
+      setState
+    )
+    return () => unsub()
+  }, [teamId, uid])
+
+  function updateState(next: StartupExtraState) {
+    setState(next)
+    saveTeamModule(teamId, 'startup_extra', next, uid).catch(() => onToast('Could not sync Cap-Table'))
+  }
+
+  const runwayMonths = state.monthlyBurn > 0 ? (state.cashBalance / state.monthlyBurn).toFixed(1) : '∞'
   const portalUrl = `${window.location.origin}/?portal=${encodeURIComponent(teamName)}`
 
   return (
@@ -66,8 +135,8 @@ export function StartupExtraSuite({
             Cash Balance ($)
             <input
               type="number"
-              value={cashBalance}
-              onChange={(e) => setCashBalance(Number(e.target.value) || 0)}
+              value={state.cashBalance}
+              onChange={(e) => updateState({ ...state, cashBalance: Number(e.target.value) || 0 })}
               style={{ display: 'block', marginTop: 4, width: 140 }}
             />
           </label>
@@ -75,8 +144,8 @@ export function StartupExtraSuite({
             Monthly Burn ($)
             <input
               type="number"
-              value={monthlyBurn}
-              onChange={(e) => setMonthlyBurn(Number(e.target.value) || 0)}
+              value={state.monthlyBurn}
+              onChange={(e) => updateState({ ...state, monthlyBurn: Number(e.target.value) || 0 })}
               style={{ display: 'block', marginTop: 4, width: 140 }}
             />
           </label>
@@ -100,10 +169,13 @@ export function StartupExtraSuite({
             className="btn-primary"
             onClick={() => {
               if (!holder.trim()) return
-              setCapTable((prev) => [
-                ...prev,
-                { id: `c-${Date.now()}`, holder: holder.trim(), role: 'Stakeholder', equity: Number(equity) || 0 },
-              ])
+              updateState({
+                ...state,
+                capTable: [
+                  ...state.capTable,
+                  { id: `c-${Date.now()}`, holder: holder.trim(), role: 'Stakeholder', equity: Number(equity) || 0 },
+                ],
+              })
               setHolder('')
               onToast('Added to Cap-Table')
             }}
@@ -113,7 +185,7 @@ export function StartupExtraSuite({
         </div>
 
         <div className="pro-list">
-          {capTable.map((c) => (
+          {state.capTable.map((c) => (
             <div key={c.id} className="pro-row">
               <div>
                 <strong>{c.holder}</strong>
@@ -164,7 +236,7 @@ export function StartupExtraSuite({
           >
             <strong>{teamName} — Investor &amp; Client Snapshot</strong>
             <div style={{ marginTop: 6, color: 'var(--muted)', fontSize: 12 }}>
-              • Runway: {runwayMonths} months · Cash: ${cashBalance.toLocaleString()}
+              • Runway: {runwayMonths} months · Cash: ${state.cashBalance.toLocaleString()}
               <br />• Active Milestone: MVP Launch &amp; Beta Onboarding (On Track)
               <br />• Internal chats &amp; private files: Hidden (Read-Only)
             </div>
@@ -175,19 +247,34 @@ export function StartupExtraSuite({
   )
 }
 
-export function ResearchCitationSuite({ onToast }: { onToast: (msg: string) => void }) {
+export function ResearchCitationSuite({
+  teamId,
+  uid,
+  onToast,
+}: {
+  teamId: string
+  uid: string | null
+  onToast: (msg: string) => void
+}) {
   const [doiInput, setDoiInput] = useState('')
   const [loading, setLoading] = useState(false)
-  const [citations, setCitations] = useState<CitationItem[]>([
-    {
-      id: 'cit-1',
-      identifier: '10.1038/s41586-021-03819-2',
-      title: 'Highly accurate protein structure prediction with AlphaFold',
-      authors: 'Jumper et al.',
-      year: '2021',
-      note: 'Core architecture reference for our benchmark.',
-    },
-  ])
+  const [citations, setCitations] = useState<CitationItem[]>(DEFAULT_CITATIONS)
+
+  useEffect(() => {
+    const unsub = subscribeTeamModule<CitationItem[]>(
+      teamId,
+      'research_citations',
+      uid,
+      DEFAULT_CITATIONS,
+      setCitations
+    )
+    return () => unsub()
+  }, [teamId, uid])
+
+  function updateCitations(next: CitationItem[]) {
+    setCitations(next)
+    saveTeamModule(teamId, 'research_citations', next, uid).catch(() => onToast('Could not sync citations'))
+  }
 
   async function fetchPaper() {
     const id = doiInput.trim()
@@ -202,22 +289,27 @@ export function ResearchCitationSuite({ onToast }: { onToast: (msg: string) => v
         const title = Array.isArray(msg.title) ? msg.title[0] : cleanDoi
         const firstAuthor = msg.author?.[0]?.family ? `${msg.author[0].family} et al.` : 'Unknown Author'
         const year = String(msg.published?.['date-parts']?.[0]?.[0] || new Date().getFullYear())
-        setCitations((prev) => [
+        updateCitations([
           { id: `cit-${Date.now()}`, identifier: cleanDoi, title, authors: firstAuthor, year, note: 'Added via DOI lookup' },
-          ...prev,
+          ...citations,
         ])
         setDoiInput('')
-        onToast('Paper metadata fetched')
+        onToast('Paper metadata fetched & synced')
       } else {
-        setCitations((prev) => [
-          { id: `cit-${Date.now()}`, identifier: id, title: `Paper (${id})`, authors: 'Team Entry', year: '2025', note: 'Saved locally' },
-          ...prev,
+        updateCitations([
+          { id: `cit-${Date.now()}`, identifier: id, title: `Paper (${id})`, authors: 'Team Entry', year: String(new Date().getFullYear()), note: 'Saved to workspace' },
+          ...citations,
         ])
         setDoiInput('')
         onToast('Saved citation entry')
       }
     } catch {
-      onToast('Could not reach Crossref; saved locally')
+      updateCitations([
+        { id: `cit-${Date.now()}`, identifier: id, title: `Paper (${id})`, authors: 'Team Entry', year: String(new Date().getFullYear()), note: 'Saved offline' },
+        ...citations,
+      ])
+      setDoiInput('')
+      onToast('Could not reach Crossref; saved citation')
     } finally {
       setLoading(false)
     }
@@ -268,27 +360,41 @@ export function ResearchCitationSuite({ onToast }: { onToast: (msg: string) => v
   )
 }
 
-export function StudentHackathonSuite({ onToast }: { onToast: (msg: string) => void }) {
-  const [targetDate, setTargetDate] = useState(() => {
-    const d = new Date()
-    d.setDate(d.getDate() + 3)
-    return d.toISOString().slice(0, 16)
-  })
+export function StudentHackathonSuite({
+  teamId,
+  uid,
+  onToast,
+}: {
+  teamId: string
+  uid: string | null
+  onToast: (msg: string) => void
+}) {
+  const [state, setState] = useState<HackathonState>(DEFAULT_HACKATHON)
   const [now, setNow] = useState(() => Date.now())
-  const [checks, setChecks] = useState([
-    { id: 'repo', label: 'GitHub Repo & README', done: true },
-    { id: 'slides', label: 'Pitch Slides', done: false },
-    { id: 'video', label: '2-Min Demo Video', done: false },
-    { id: 'docs', label: 'Architecture Docs', done: true },
-  ])
   const [domainFilter, setDomainFilter] = useState('All')
+
+  useEffect(() => {
+    const unsub = subscribeTeamModule<HackathonState>(
+      teamId,
+      'student_hackathon',
+      uid,
+      DEFAULT_HACKATHON,
+      setState
+    )
+    return () => unsub()
+  }, [teamId, uid])
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 60000)
     return () => clearInterval(t)
   }, [])
 
-  const diffMs = Math.max(0, new Date(targetDate).getTime() - now)
+  function updateState(next: HackathonState) {
+    setState(next)
+    saveTeamModule(teamId, 'student_hackathon', next, uid).catch(() => onToast('Could not sync checklist'))
+  }
+
+  const diffMs = Math.max(0, new Date(state.targetDate).getTime() - now)
   const days = Math.floor(diffMs / (1000 * 60 * 60 * 24))
   const hours = Math.floor((diffMs / (1000 * 60 * 60)) % 24)
   const mins = Math.floor((diffMs / (1000 * 60)) % 60)
@@ -314,20 +420,23 @@ export function StudentHackathonSuite({ onToast }: { onToast: (msg: string) => v
           Submission Deadline:
           <input
             type="datetime-local"
-            value={targetDate}
-            onChange={(e) => setTargetDate(e.target.value)}
+            value={state.targetDate}
+            onChange={(e) => updateState({ ...state, targetDate: e.target.value })}
             style={{ marginLeft: 8, fontSize: 12 }}
           />
         </label>
         <div className="pro-list">
-          {checks.map((c) => (
+          {state.checks.map((c) => (
             <button
               key={c.id}
               type="button"
               className="pro-row"
               style={{ width: '100%', textAlign: 'left', cursor: 'pointer' }}
               onClick={() =>
-                setChecks((prev) => prev.map((item) => (item.id === c.id ? { ...item, done: !item.done } : item)))
+                updateState({
+                  ...state,
+                  checks: state.checks.map((item) => (item.id === c.id ? { ...item, done: !item.done } : item)),
+                })
               }
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
