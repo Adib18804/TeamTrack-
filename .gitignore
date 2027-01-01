@@ -1,4 +1,5 @@
 node_modules
+.npm-cache
 dist
 dist-ssr
 *.local
@@ -19,10 +20,20 @@ pnpm-debug.log*
 
 # Environment
 .env
+.env.*
+!.env.example
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
+*.pem
+*.key
+
+# Local agent / publish caches
+.agents/
+.claude/
+.publish-teamtrack/
+skills-lock.json
 
 # Firebase
 .firebaserc
@@ -31,3 +42,6 @@ firebase-debug.log
 firestore-debug.log
 pubsub-debug.log
 ui-debug.log
+service-account.json
+*-service-account*.json
+backups/

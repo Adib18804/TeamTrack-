@@ -1,142 +1,132 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function myUser() { return get(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function superAdmin() { return signedIn() && myUser().data.globalRole == 'super_admin'; }
+    function member(teamId) { return superAdmin() || (signedIn() && myUser().data.teamMemberships[teamId] != null); }
+    function sharesTeam(profile) {
+      return signedIn() && profile.teamMemberships is map && myUser().data.teamMemberships is map &&
+        profile.teamMemberships.keys().hasAny(myUser().data.teamMemberships.keys());
+    }
+    function teamMemberUser(userId, teamId) {
+      let profile = get(/databases/$(database)/documents/users/$(userId));
+      return profile.data.globalRole == 'super_admin' || profile.data.teamMemberships[teamId] != null;
+    }
+    function teamAdmin(teamId) { return superAdmin() || (signedIn() && myUser().data.teamMemberships[teamId] == 'team_admin'); }
+    function validText(value, max) { return value is string && value.size() > 0 && value.size() <= max; }
+    function validMessageBody() {
+      return request.resource.data.attachments is list && request.resource.data.attachments.size() <= 10 &&
+        (validText(request.resource.data.content, 4000) ||
+        (request.resource.data.content is string && request.resource.data.content.size() == 0 &&
+          request.resource.data.attachments.size() > 0));
+    }
+    function validTeamDocument() { return request.resource.data.teamId is string && request.resource.data.teamId.size() > 0; }
 
-    function isAuthenticated() { return request.auth != null; }
-    function userId() { return request.auth.uid; }
-
-    function userDoc() { return get(/databases/$(database)/documents/users/$(userId())); }
-    function isSuperAdmin() { return isAuthenticated() && userDoc().data.globalRole == 'super_admin'; }
-
-    function userTeams() {
-      return isAuthenticated() ? userDoc().data.teamMemberships : [];
+    match /users/{userId} {
+      allow read: if signedIn() && (userId == request.auth.uid || superAdmin() || sharesTeam(resource.data));
+      allow create: if signedIn() && userId == request.auth.uid && request.resource.data.userId == userId && request.resource.data.globalRole in ['team_member', 'user'] && request.resource.data.teamMemberships is map && request.resource.data.teamMemberships.keys().size() >= 0;
+      allow update: if superAdmin() ||
+        (userId == request.auth.uid && request.resource.data.email == resource.data.email && request.resource.data.globalRole == resource.data.globalRole && request.resource.data.userId == userId && request.resource.data.teamMemberships is map) ||
+        (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teamMemberships', 'updatedAt']) && request.resource.data.userId == userId && request.resource.data.globalRole == resource.data.globalRole && request.resource.data.email == resource.data.email && request.resource.data.teamMemberships is map && myUser().data.teamMemberships is map && request.resource.data.teamMemberships.keys().hasAny(myUser().data.teamMemberships.keys()));
+      allow delete: if superAdmin();
+      match /fcmTokens/{tokenId} {
+        allow read, create, update, delete: if signedIn() && request.auth.uid == userId;
+      }
+      match /achievements/{badgeId} {
+        allow read: if signedIn() && request.auth.uid == userId;
+        allow write: if false;
+      }
     }
-    function hasTeamMembership(tid) {
-      if (isSuperAdmin()) { return true; }
-      if (!isAuthenticated()) { return false; }
-      return userTeams().filter(m => m.teamId == tid).size() > 0;
+    match /teams/{teamId} {
+      allow read: if member(teamId);
+      allow create: if superAdmin();
+      allow update: if teamAdmin(teamId) && request.resource.data.createdBy == resource.data.createdBy;
+      allow delete: if superAdmin();
     }
-    function userRoleInTeam(tid) {
-      if (isSuperAdmin()) { return 'super_admin'; }
-      if (!isAuthenticated()) { return 'none'; }
-      let matches = userTeams().filter(m => m.teamId == tid);
-      return matches.size() > 0 ? matches[0].role : 'none';
+    match /team_invites/{inviteId} {
+      allow read: if signedIn() && (teamAdmin(resource.data.teamId) || request.auth.token.email == resource.data.email);
+      allow create, update: if teamAdmin(request.resource.data.teamId);
+      allow delete: if teamAdmin(resource.data.teamId);
     }
-    function isTeamAdmin(tid) {
-      let r = userRoleInTeam(tid);
-      return r == 'super_admin' || r == 'team_admin';
+    match /{collection}/{document} {
+      allow read: if collection in ['domains', 'topics', 'subtopics', 'tasks', 'daily_logs', 'projects', 'resources', 'contests', 'contest_submissions', 'research', 'channels', 'roadmaps'] && member(resource.data.teamId);
+      allow create: if collection in ['domains', 'topics', 'subtopics', 'projects', 'contests', 'channels', 'roadmaps'] && validTeamDocument() && teamAdmin(request.resource.data.teamId) || collection in ['tasks', 'daily_logs', 'resources', 'research', 'contest_submissions'] && validTeamDocument() && member(request.resource.data.teamId);
+      allow update: if member(resource.data.teamId) && validTeamDocument() && (teamAdmin(resource.data.teamId) || resource.data.createdBy == request.auth.uid || resource.data.userId == request.auth.uid ||
+        (request.auth.uid in resource.data.assignedUsers && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['trackedMinutes', 'updatedAt']) &&
+          request.resource.data.trackedMinutes is number && request.resource.data.trackedMinutes >= (resource.data.trackedMinutes is number ? resource.data.trackedMinutes : 0)));
+      allow delete: if teamAdmin(resource.data.teamId);
     }
-
-    match /users/{uid} {
-      allow read: if isAuthenticated() && (uid == userId() || isSuperAdmin());
-      allow create: if uid == userId();
-      allow update: if uid == userId() || isSuperAdmin();
-      allow delete: if isSuperAdmin();
+    match /messages/{messageId} {
+      allow read: if member(resource.data.teamId);
+      allow create: if validTeamDocument() && member(request.resource.data.teamId) && request.resource.data.userId == request.auth.uid && validMessageBody();
+      allow update: if member(resource.data.teamId) && request.resource.data.teamId == resource.data.teamId && (resource.data.userId == request.auth.uid || teamAdmin(resource.data.teamId));
+      allow delete: if resource.data.userId == request.auth.uid || teamAdmin(resource.data.teamId);
     }
-
-    match /teams/{tid} {
-      allow read: if hasTeamMembership(tid);
-      allow create: if isSuperAdmin() || (isAuthenticated() && request.resource.data.createdBy == userId());
-      allow update: if isTeamAdmin(tid);
-      allow delete: if isSuperAdmin();
+    match /dm_conversations/{conversationId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.participants && member(resource.data.teamId);
+      allow create: if signedIn() && request.resource.data.conversationId == conversationId &&
+        request.resource.data.participants is list && request.resource.data.participants.size() == 2 &&
+        request.resource.data.participants[0] != request.resource.data.participants[1] &&
+        request.auth.uid in request.resource.data.participants && request.resource.data.teamId is string &&
+        teamMemberUser(request.resource.data.participants[0], request.resource.data.teamId) &&
+        teamMemberUser(request.resource.data.participants[1], request.resource.data.teamId);
+      allow update: if signedIn() && request.auth.uid in resource.data.participants && member(resource.data.teamId) &&
+        request.resource.data.participants == resource.data.participants && request.resource.data.teamId == resource.data.teamId &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessage', 'lastMessageAt', 'lastMessageSenderId', 'lastReadAtBy']) &&
+        (request.resource.data.lastMessageSenderId == request.auth.uid || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastReadAtBy']));
+      allow delete: if false;
+      match /messages/{messageId} {
+        function conversation() { return get(/databases/$(database)/documents/dm_conversations/$(conversationId)).data; }
+        function conversationMember() { return signedIn() && request.auth.uid in conversation().participants && member(conversation().teamId); }
+        allow read: if conversationMember();
+        allow create: if conversationMember() && request.resource.data.conversationId == conversationId &&
+          request.resource.data.teamId == conversation().teamId && request.resource.data.senderId == request.auth.uid &&
+          request.resource.data.text is string && request.resource.data.text.size() <= 4000 &&
+          request.resource.data.attachments is list && request.resource.data.attachments.size() <= 10 &&
+          (request.resource.data.text.size() > 0 || request.resource.data.attachments.size() > 0) &&
+          request.resource.data.readBy is list && request.auth.uid in request.resource.data.readBy;
+        allow update: if conversationMember() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy', 'reactions']) &&
+          request.resource.data.senderId == resource.data.senderId && request.resource.data.conversationId == resource.data.conversationId;
+        allow delete: if false;
+      }
     }
-
-    match /team_invites/{iid} {
-      allow read: if isTeamAdmin(resource.data.teamId) || (isAuthenticated() && request.auth.token.email == resource.data.email);
-      allow create: if isTeamAdmin(request.resource.data.teamId);
-      allow update: if isTeamAdmin(resource.data.teamId);
+    match /knowledge_base/{pageId} {
+      allow read: if member(resource.data.teamId);
+      allow create: if validTeamDocument() && member(request.resource.data.teamId) && request.resource.data.createdBy == request.auth.uid;
+      allow update: if member(resource.data.teamId) && request.resource.data.teamId == resource.data.teamId &&
+        (teamAdmin(resource.data.teamId) || resource.data.createdBy == request.auth.uid);
+      allow delete: if teamAdmin(resource.data.teamId) || (signedIn() && resource.data.createdBy == request.auth.uid);
     }
-
-    match /domains/{did} {
-      allow read: if hasTeamMembership(resource.data.teamId);
-      allow create, update, delete: if isTeamAdmin(request.resource.data.teamId);
+    match /team_events/{eventId} {
+      allow read: if member(resource.data.teamId);
+      allow create: if validTeamDocument() && member(request.resource.data.teamId) &&
+        request.resource.data.createdBy == request.auth.uid && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 120;
+      allow update: if member(resource.data.teamId) && request.resource.data.teamId == resource.data.teamId &&
+        (teamAdmin(resource.data.teamId) || resource.data.createdBy == request.auth.uid);
+      allow delete: if teamAdmin(resource.data.teamId) || (signedIn() && resource.data.createdBy == request.auth.uid);
     }
-    match /topics/{tid} {
-      allow read: if hasTeamMembership(resource.data.teamId);
-      allow create, update, delete: if isTeamAdmin(request.resource.data.teamId);
+    match /time_logs/{logId} {
+      allow read: if member(resource.data.teamId);
+      allow create: if validTeamDocument() && member(request.resource.data.teamId) &&
+        request.resource.data.userId == request.auth.uid && request.resource.data.duration is number &&
+        request.resource.data.duration > 0 && request.resource.data.duration <= 10080 &&
+        get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.teamId == request.resource.data.teamId &&
+        (request.auth.uid in get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.assignedUsers ||
+          get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.createdBy == request.auth.uid || teamAdmin(request.resource.data.teamId));
+      allow update, delete: if signedIn() && resource.data.userId == request.auth.uid && member(resource.data.teamId);
     }
-    match /subtopics/{sid} {
-      allow read: if hasTeamMembership(resource.data.teamId);
-      allow create, update, delete: if isTeamAdmin(request.resource.data.teamId);
+    match /notifications/{notificationId} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+      allow update: if signedIn() && resource.data.userId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']);
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
     }
-
-    match /tasks/{tkid} {
-      allow read: if hasTeamMembership(resource.data.teamId);
-      allow create: if hasTeamMembership(request.resource.data.teamId);
-      allow update: if hasTeamMembership(resource.data.teamId) && (
-        isTeamAdmin(resource.data.teamId) ||
-        resource.data.createdBy == userId() ||
-        resource.data.assignedUsers.hasAny([userId()])
-      );
-      allow delete: if isTeamAdmin(resource.data.teamId);
+    match /typing_indicators/{indicatorId} {
+      allow read: if member(resource.data.teamId);
+      allow create, update: if signedIn() && request.resource.data.userId == request.auth.uid && member(request.resource.data.teamId);
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
     }
-
-    match /daily_logs/{lid} {
-      allow read: if hasTeamMembership(resource.data.teamId);
-      allow create: if hasTeamMembership(request.resource.data.teamId) && request.resource.data.userId == userId();
-      allow update: if hasTeamMembership(resource.data.teamId) && (resource.data.userId == userId() || isTeamAdmin(resource.data.teamId));
-      allow delete: if isTeamAdmin(resource.data.teamId);
-    }
-
-    match /projects/{pid} {
-      allow read: if hasTeamMembership(resource.data.teamId);
-      allow create: if isTeamAdmin(request.resource.data.teamId);
-      allow update: if isTeamAdmin(resource.data.teamId);
-      allow delete: if isTeamAdmin(resource.data.teamId);
-    }
-
-    match /resources/{rid} {
-      allow read: if hasTeamMembership(resource.data.teamId);
-      allow create: if hasTeamMembership(request.resource.data.teamId);
-      allow update: if hasTeamMembership(resource.data.teamId) && (resource.data.createdBy == userId() || isTeamAdmin(resource.data.teamId));
-      allow delete: if isTeamAdmin(resource.data.teamId);
-    }
-
-    match /contests/{cid} {
-      allow read: if hasTeamMembership(resource.data.teamId);
-      allow create, update, delete: if isTeamAdmin(request.resource.data.teamId);
-    }
-    match /contest_submissions/{sid} {
-      allow read: if hasTeamMembership(resource.data.teamId) && (resource.data.userId == userId() || isTeamAdmin(resource.data.teamId));
-      allow create: if hasTeamMembership(request.resource.data.teamId) && request.resource.data.userId == userId();
-      allow update: if hasTeamMembership(resource.data.teamId) && isTeamAdmin(resource.data.teamId);
-    }
-
-    match /research/{rid} {
-      allow read: if hasTeamMembership(resource.data.teamId);
-      allow create: if hasTeamMembership(request.resource.data.teamId);
-      allow update: if hasTeamMembership(resource.data.teamId) && (
-        isTeamAdmin(resource.data.teamId) ||
-        resource.data.createdBy == userId() ||
-        resource.data.assignedMembers.hasAny([userId()])
-      );
-      allow delete: if isTeamAdmin(resource.data.teamId);
-    }
-
-    match /channels/{chid} {
-      allow read: if hasTeamMembership(resource.data.teamId);
-      allow create, update, delete: if isTeamAdmin(request.resource.data.teamId);
-    }
-
-    match /messages/{mid} {
-      allow read: if hasTeamMembership(resource.data.teamId);
-      allow create: if hasTeamMembership(request.resource.data.teamId) && request.resource.data.userId == userId();
-      allow update: if request.resource.data.userId == userId() && request.resource.data.content is string;
-      allow delete: if resource.data.userId == userId() || isTeamAdmin(resource.data.teamId);
-    }
-
-    match /notifications/{nid} {
-      allow read: if isAuthenticated() && resource.data.userId == userId();
-      allow create, update, delete: if isSuperAdmin() || (request.auth != null && resource.data.userId == userId());
-    }
-
-    match /roadmaps/{rmid} {
-      allow read: if hasTeamMembership(resource.data.teamId);
-      allow create, update, delete: if isTeamAdmin(request.resource.data.teamId);
-    }
-    match /learning_progress/{lpid} {
-      allow read: if isAuthenticated() && resource.data.userId == userId();
-      allow create, update: if isAuthenticated() && request.resource.data.userId == userId();
-    }
+    match /audit_logs/{auditId} { allow read: if superAdmin(); allow write: if false; }
   }
 }

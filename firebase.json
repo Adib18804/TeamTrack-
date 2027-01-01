@@ -6,7 +6,11 @@
   "storage": {
     "rules": "storage.rules"
   },
+  "functions": [
+    { "source": "functions", "codebase": "default" }
+  ],
   "hosting": {
+    "site": "teamtracks",
     "public": "dist",
     "ignore": [
       "firebase.json",
