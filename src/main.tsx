@@ -163,10 +163,8 @@ export function App() {
   })
   const isDarkTheme = theme === 'crystal-dark' || theme === 'midnight-indigo'
 
-  const isSuperAdmin =
-    !user ||
-    user.email === import.meta.env.VITE_DEMO_ADMIN_EMAIL ||
-    user.email === 'adib18804@gmail.com'
+  const adminEmail = String(import.meta.env.VITE_DEMO_ADMIN_EMAIL ?? '').trim().toLowerCase()
+  const isSuperAdmin = !user || (Boolean(adminEmail) && user.email?.toLowerCase() === adminEmail)
   const activeTeam = useMemo(
     () => teams.find((t) => t.id === activeTeamId) || teams[0] || DEFAULT_TEAMS[0],
     [teams, activeTeamId]
