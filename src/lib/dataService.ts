@@ -13,28 +13,6 @@ import {
 } from 'firebase/firestore'
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage'
 import { db, isFirebaseConfigured, storage } from './firebase'
-import { isSupabaseConfigured } from './supabase'
-import {
-  sbAddTaskComment,
-  sbCreateApprovalRequest,
-  sbCreateTeam,
-  sbCreateWorkspaceItem,
-  sbDecideApprovalRequest,
-  sbDeleteWorkspaceItem,
-  sbSaveTeamModule,
-  sbSaveUserProfile,
-  sbSendChatMessage,
-  sbSubscribeApprovals,
-  sbSubscribeDecisions,
-  sbSubscribeItems,
-  sbSubscribeMessages,
-  sbSubscribeTaskComments,
-  sbSubscribeTeamModule,
-  sbSubscribeTeams,
-  sbUpdateChatMessage,
-  sbUpdateWorkspaceItem,
-  sbUploadChatAttachment,
-} from './supabaseData'
 
 export type Page =
   | 'Dashboard'
@@ -175,9 +153,6 @@ function writeLocal<T>(key: string, value: T) {
 }
 
 export function subscribeTeams(uid: string | null, onData: (teams: Team[]) => void): () => void {
-  if (isSupabaseConfigured && uid) {
-    return sbSubscribeTeams(uid, readLocal(TEAMS_KEY, DEFAULT_TEAMS), onData)
-  }
   if (isFirebaseConfigured && db && uid) {
     const q = query(collection(db, 'teams'), where('members', 'array-contains', uid))
     return onSnapshot(
@@ -217,10 +192,6 @@ export async function createTeam(
   const color = palette[clean.length % palette.length]
   const plan: TeamPlan = mode === 'student' ? 'free' : 'pro'
 
-  if (isSupabaseConfigured && uid) {
-    return sbCreateTeam(clean, initials, color, mode, plan, uid)
-  }
-
   if (isFirebaseConfigured && db && uid) {
     const roles: Record<string, 'leader' | 'co-leader' | 'member'> = { [uid]: 'leader' }
     const ref = await addDoc(collection(db, 'teams'), {
@@ -249,12 +220,6 @@ export function subscribeItems(
   uid: string | null,
   onData: (items: WorkspaceItem[]) => void
 ): () => void {
-  if (isSupabaseConfigured && uid) {
-    return sbSubscribeItems(teamId, onData, () => {
-      const local = readLocal<WorkspaceItem[]>(ITEMS_KEY, [])
-      onData(local.filter((i) => !i.teamId || i.teamId === teamId))
-    })
-  }
   if (isFirebaseConfigured && db && uid) {
     const q = query(
       collection(db, 'workspaceItems'),
@@ -286,9 +251,6 @@ export async function createWorkspaceItem(
   item: Omit<WorkspaceItem, 'id' | 'created'>,
   uid: string | null
 ): Promise<WorkspaceItem> {
-  if (isSupabaseConfigured && uid) {
-    return sbCreateWorkspaceItem(item, uid)
-  }
   const created = new Date().toISOString()
   if (isFirebaseConfigured && db && uid) {
     const ref = await addDoc(collection(db, 'workspaceItems'), {
@@ -306,10 +268,6 @@ export async function createWorkspaceItem(
 }
 
 export async function toggleWorkspaceItem(id: string, done: boolean, uid: string | null): Promise<void> {
-  if (isSupabaseConfigured && uid) {
-    await sbUpdateWorkspaceItem(id, { done })
-    return
-  }
   if (isFirebaseConfigured && db && uid) {
     await updateDoc(doc(db, 'workspaceItems', id), { done })
     return
@@ -326,10 +284,6 @@ export async function updateWorkspaceItem(
   patch: Partial<WorkspaceItem>,
   uid: string | null
 ): Promise<void> {
-  if (isSupabaseConfigured && uid) {
-    await sbUpdateWorkspaceItem(id, patch)
-    return
-  }
   if (isFirebaseConfigured && db && uid) {
     await updateDoc(doc(db, 'workspaceItems', id), patch)
     return
@@ -342,10 +296,6 @@ export async function updateWorkspaceItem(
 }
 
 export async function deleteWorkspaceItem(id: string, uid: string | null): Promise<void> {
-  if (isSupabaseConfigured && uid) {
-    await sbDeleteWorkspaceItem(id)
-    return
-  }
   if (isFirebaseConfigured && db && uid) {
     await deleteDoc(doc(db, 'workspaceItems', id))
     return
@@ -363,12 +313,6 @@ export function subscribeMessages(
   uid: string | null,
   onData: (messages: ChatMessage[]) => void
 ): () => void {
-  if (isSupabaseConfigured && uid) {
-    return sbSubscribeMessages(teamId, channel, onData, () => {
-      const local = readLocal<ChatMessage[]>(CHAT_KEY, [])
-      onData(local.filter((m) => m.teamId === teamId && m.channel === channel))
-    })
-  }
   if (isFirebaseConfigured && db && uid) {
     const q = query(
       collection(db, 'chatMessages'),
@@ -402,12 +346,6 @@ export function subscribeDecisions(
   uid: string | null,
   onData: (messages: ChatMessage[]) => void
 ): () => void {
-  if (isSupabaseConfigured && uid) {
-    return sbSubscribeDecisions(teamId, onData, () => {
-      const local = readLocal<ChatMessage[]>(CHAT_KEY, [])
-      onData(local.filter((m) => m.teamId === teamId && (m.isDecision || m.pinned)))
-    })
-  }
   if (isFirebaseConfigured && db && uid) {
     const q = query(collection(db, 'chatMessages'), where('teamId', '==', teamId))
     return onSnapshot(
@@ -434,9 +372,6 @@ export async function uploadChatAttachment(
   teamId: string,
   file: File
 ): Promise<ChatAttachment> {
-  if (isSupabaseConfigured) {
-    return sbUploadChatAttachment(teamId, file)
-  }
   if (!isFirebaseConfigured || !storage) {
     throw new Error('Cloud file storage is not available in preview mode.')
   }
@@ -459,9 +394,6 @@ export async function sendChatMessage(
   msg: Omit<ChatMessage, 'id' | 'createdAt'>,
   uid: string | null
 ): Promise<ChatMessage> {
-  if (isSupabaseConfigured && uid) {
-    return sbSendChatMessage(msg, uid)
-  }
   const createdAt = new Date().toISOString()
   if (isFirebaseConfigured && db && uid) {
     const ref = await addDoc(collection(db, 'chatMessages'), {
@@ -485,11 +417,6 @@ export function subscribeTaskComments(
   onData: (comments: TaskThreadComment[]) => void
 ): () => void {
   const storageKey = `teamtrack-task-thread-${itemId}`
-  if (isSupabaseConfigured && uid) {
-    return sbSubscribeTaskComments(teamId, itemId, onData, () =>
-      onData(readLocal<TaskThreadComment[]>(storageKey, []))
-    )
-  }
   if (isFirebaseConfigured && db && uid) {
     const q = query(
       collection(db, 'taskThreads'),
@@ -515,9 +442,6 @@ export async function addTaskComment(
   comment: Omit<TaskThreadComment, 'id' | 'createdAt'>,
   uid: string | null
 ): Promise<TaskThreadComment> {
-  if (isSupabaseConfigured && uid) {
-    return sbAddTaskComment(comment, uid)
-  }
   const createdAt = new Date().toISOString()
   if (isFirebaseConfigured && db && uid) {
     const ref = await addDoc(collection(db, 'taskThreads'), {
@@ -540,11 +464,6 @@ export function subscribeApprovals(
   onData: (requests: ApprovalRequestRecord[]) => void
 ): () => void {
   const storageKey = `teamtrack-approvals-${teamId}`
-  if (isSupabaseConfigured && uid) {
-    return sbSubscribeApprovals(teamId, onData, () =>
-      onData(readLocal<ApprovalRequestRecord[]>(storageKey, []))
-    )
-  }
   if (isFirebaseConfigured && db && uid) {
     const q = query(collection(db, 'approvalRequests'), where('teamId', '==', teamId))
     return onSnapshot(
@@ -566,9 +485,6 @@ export async function createApprovalRequest(
   req: Omit<ApprovalRequestRecord, 'id' | 'createdAt' | 'status'>,
   uid: string | null
 ): Promise<ApprovalRequestRecord> {
-  if (isSupabaseConfigured && uid) {
-    return sbCreateApprovalRequest(req, uid)
-  }
   const createdAt = new Date().toISOString()
   if (isFirebaseConfigured && db && uid) {
     const ref = await addDoc(collection(db, 'approvalRequests'), {
@@ -592,10 +508,6 @@ export async function decideApprovalRequest(
   status: 'approved' | 'rejected',
   uid: string | null
 ): Promise<void> {
-  if (isSupabaseConfigured && uid) {
-    await sbDecideApprovalRequest(id, status, uid)
-    return
-  }
   if (isFirebaseConfigured && db && uid) {
     await updateDoc(doc(db, 'approvalRequests', id), { status })
     return
@@ -616,11 +528,6 @@ export function subscribeTeamModule<T>(
   onData: (value: T) => void
 ): () => void {
   const localKey = `teamtrack-mod-${teamId}__${moduleKey}`
-  if (isSupabaseConfigured && uid) {
-    return sbSubscribeTeamModule<T>(teamId, moduleKey, onData, () =>
-      onData(readLocalObject<T>(localKey, fallback))
-    )
-  }
   if (isFirebaseConfigured && db && uid) {
     const docRef = doc(db, 'teamModules', `${teamId}__${moduleKey}`)
     return onSnapshot(
@@ -650,10 +557,6 @@ export async function saveTeamModule<T>(
 ): Promise<void> {
   const localKey = `teamtrack-mod-${teamId}__${moduleKey}`
   writeLocal(localKey, payload)
-  if (isSupabaseConfigured && uid) {
-    await sbSaveTeamModule(teamId, moduleKey, payload, uid)
-    return
-  }
   if (isFirebaseConfigured && db && uid) {
     await setDoc(
       doc(db, 'teamModules', `${teamId}__${moduleKey}`),
@@ -680,10 +583,6 @@ export interface UserProfile {
 
 export async function saveUserProfile(profile: UserProfile): Promise<void> {
   writeLocal('teamtrack-user-profile-v1', [profile])
-  if (isSupabaseConfigured && profile.uid) {
-    await sbSaveUserProfile(profile)
-    return
-  }
   if (isFirebaseConfigured && db && profile.uid) {
     await setDoc(
       doc(db, 'users', profile.uid),
@@ -701,10 +600,6 @@ export async function updateChatMessage(
   patch: Partial<ChatMessage>,
   uid: string | null
 ): Promise<void> {
-  if (isSupabaseConfigured && uid) {
-    await sbUpdateChatMessage(id, patch)
-    return
-  }
   if (isFirebaseConfigured && db && uid) {
     await updateDoc(doc(db, 'chatMessages', id), patch)
     return
