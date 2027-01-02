@@ -472,6 +472,30 @@ export function SuperAdminPanel({
         </div>
       </div>
 
+      {/* Live Platform KPI Strip */}
+      <div className="sa-kpi-strip">
+        <div className="sa-kpi-card">
+          <span className="sa-kpi-label">Live Users</span>
+          <strong className="sa-kpi-value">{liveUsers.length}</strong>
+        </div>
+        <div className="sa-kpi-card">
+          <span className="sa-kpi-label">Live Workspaces</span>
+          <strong className="sa-kpi-value">{liveTeams.length}</strong>
+        </div>
+        <div className="sa-kpi-card">
+          <span className="sa-kpi-label">Pro Workspaces</span>
+          <strong className="sa-kpi-value" style={{ color: '#93c5fd' }}>
+            {liveTeams.filter((t: any) => t.plan === 'pro' || t.mode === 'startup').length}
+          </strong>
+        </div>
+        <div className="sa-kpi-card">
+          <span className="sa-kpi-label">Suspended</span>
+          <strong className="sa-kpi-value" style={{ color: '#fda4af' }}>
+            {liveTeams.filter((t: any) => t.status === 'suspended').length + liveUsers.filter((u: any) => u.status === 'suspended' || u.status === 'banned').length}
+          </strong>
+        </div>
+      </div>
+
       {/* Navigation Tabs (shown only when not controlled by sidebar) */}
       {!activeTab && (
       <div className="sa-tabs-bar">
