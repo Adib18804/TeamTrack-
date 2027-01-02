@@ -682,3 +682,110 @@
   opacity: 0.8;
   cursor: pointer;
 }
+
+/* === TeamTracks Modern Unique Design System === */
+.app-shell {
+  background: radial-gradient(circle at 15% 0%, rgba(37, 99, 235, 0.08), transparent 45%),
+              radial-gradient(circle at 85% 10%, rgba(16, 185, 129, 0.06), transparent 40%),
+              #06090f;
+  color: #e6edf3;
+}
+
+.app-shell .channel-sidebar {
+  background: rgba(11, 15, 23, 0.92);
+  backdrop-filter: blur(12px);
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.app-shell .topbar {
+  background: rgba(11, 15, 23, 0.85);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.app-shell .channel-item {
+  border-radius: 10px;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+
+.app-shell .channel-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  transform: translateX(2px);
+}
+
+.app-shell .channel-item.active {
+  background: linear-gradient(90deg, rgba(37, 99, 235, 0.22), rgba(37, 99, 235, 0.06));
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  color: #93c5fd;
+  font-weight: 600;
+}
+
+.app-shell main .card,
+.app-shell .sa-card {
+  background: linear-gradient(180deg, rgba(17, 22, 33, 0.95), rgba(11, 15, 23, 0.98));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.app-shell main .card:hover {
+  border-color: rgba(59, 130, 246, 0.28);
+}
+
+.app-shell button.primary {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  border: 1px solid rgba(96, 165, 250, 0.4);
+  color: #ffffff;
+  border-radius: 10px;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
+  transition: transform 0.12s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+.app-shell button.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.4);
+  transform: translateY(-1px);
+}
+
+.app-shell button.outline {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e6edf3;
+  border-radius: 10px;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.app-shell button.outline:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.app-shell .pill {
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  color: #93c5fd;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.app-shell ::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+.app-shell ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.app-shell ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+
+.app-shell ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
