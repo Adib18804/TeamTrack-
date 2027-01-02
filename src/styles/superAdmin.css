@@ -646,3 +646,11 @@
 .app-shell textarea::placeholder {
   color: #8b949e;
 }
+
+.app-shell .checkbox-row {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 8px !important;
+  cursor: pointer;
+}

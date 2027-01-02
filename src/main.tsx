@@ -860,7 +860,21 @@ export function App() {
       <aside className={'channel-sidebar ' + (menu ? 'is-open' : '')}>
         <div className="sidebar-brand"><TeamTrackLogo size={25} /><strong>TeamTracks</strong></div>
         <div className="channel-scroll">
-          {!(isSuperAdmin && user) && (
+          {!(isSuperAdmin && user) && (isFirebaseConfigured && user && teams.length === 0 ? (
+            <>
+              <div className="nav-label">GET STARTED</div>
+              <nav>
+                <button className={'channel-item ' + (page !== 'Explore' ? 'active' : '')} onClick={() => navigate('Dashboard')}>
+                  <LayoutDashboard size={17} />
+                  <span>Workspace Setup</span>
+                </button>
+                <button className={'channel-item ' + (page === 'Explore' ? 'active' : '')} onClick={() => navigate('Explore')}>
+                  <Compass size={17} />
+                  <span>Explore Clubs</span>
+                </button>
+              </nav>
+            </>
+          ) : (
             <>
               <div className="nav-label">WORKSPACE</div>
               <nav>
@@ -895,7 +909,7 @@ export function App() {
                 ))}
               </nav>
             </>
-          )}
+          ))}
 
           {isSuperAdmin && user ? (
             <>
@@ -1205,7 +1219,7 @@ export function App() {
                   <p className="muted" style={{ margin: 0 }}>Create your own workspace as Leader or join an existing team with an invite link or code.</p>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
-                  <section className="card" style={{ padding: 24, display: 'grid', gap: 14, alignContent: 'start' }}>
+                  <section className="card" style={{ padding: 24, display: 'grid', gap: 14, alignContent: 'start', background: '#0d1117', border: '1px solid #21262d', borderRadius: 14 }}>
                     <div>
                       <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>Create Workspace</h2>
                       <p className="muted" style={{ margin: 0, fontSize: 13 }}>Start a new team or club workspace. You will be the Team Leader.</p>
@@ -1216,7 +1230,7 @@ export function App() {
                       <button className="primary" type="submit" disabled={creatingTeam}>{creatingTeam ? 'Creating…' : 'Create workspace'}</button>
                     </form>
                   </section>
-                  <section className="card" style={{ padding: 24, display: 'grid', gap: 14, alignContent: 'start' }}>
+                  <section className="card" style={{ padding: 24, display: 'grid', gap: 14, alignContent: 'start', background: '#0d1117', border: '1px solid #21262d', borderRadius: 14 }}>
                     <div>
                       <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>Join Workspace</h2>
                       <p className="muted" style={{ margin: 0, fontSize: 13 }}>Paste an invite link or team code from your Team Leader to request access.</p>
