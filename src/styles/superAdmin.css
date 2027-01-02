@@ -409,10 +409,13 @@
   color: #fecdd3;
 }
 
-/* App Shell Form Controls & Mobile Responsiveness */
+/* App Shell & Onboarding Form Controls & Mobile Responsiveness */
 .app-shell input:not([type='checkbox']):not([type='radio']),
 .app-shell select,
-.app-shell textarea {
+.app-shell textarea,
+.loading-panel input:not([type='checkbox']):not([type='radio']),
+.loading-panel select,
+.loading-panel textarea {
   background-color: var(--card-bg, #0b0e14);
   color: var(--text, #f8fafc);
   border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
@@ -426,19 +429,54 @@
 .app-shell input::placeholder,
 .app-shell textarea::placeholder,
 .workspace-shell input::placeholder,
-.workspace-shell textarea::placeholder {
+.workspace-shell textarea::placeholder,
+.loading-panel input::placeholder,
+.loading-panel textarea::placeholder {
   color: var(--muted, #94a3b8);
 }
 
 .app-shell input:focus,
 .app-shell select:focus,
-.app-shell textarea:focus {
+.app-shell textarea:focus,
+.loading-panel input:focus,
+.loading-panel select:focus,
+.loading-panel textarea:focus {
   border-color: var(--accent, #3b82f6);
 }
 
 .app-shell select option,
-.workspace-shell select option {
+.workspace-shell select option,
+.loading-panel select option {
   background-color: var(--panel-bg, #080a0f);
+  color: var(--text, #f8fafc);
+}
+
+.loading-panel {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.loading-panel .card {
+  width: 100%;
+  max-width: 480px;
+  background: var(--panel-bg, #0b0e14);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  border-radius: 14px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.loading-panel .card label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--text, #f8fafc);
 }
 
