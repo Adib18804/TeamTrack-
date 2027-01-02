@@ -157,9 +157,11 @@ function reportLoadError(area: string) {
   window.dispatchEvent(new CustomEvent('teamtrack-load-error', { detail: `Could not load ${area}. Please refresh to retry.` }))
 }
 
-export function subscribeTeams(uid: string | null, onData: (teams: Team[]) => void): () => void {
+export function subscribeTeams(uid: string | null, onData: (teams: Team[]) => void, isAdmin = false): () => void {
   if (isFirebaseConfigured && db && uid) {
-    const q = query(collection(db, 'teams'), where('members', 'array-contains', uid))
+    const q = isAdmin
+      ? query(collection(db, 'teams'))
+      : query(collection(db, 'teams'), where('members', 'array-contains', uid))
     return onSnapshot(
       q,
       (snap) => {
