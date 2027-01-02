@@ -654,3 +654,31 @@
   gap: 8px !important;
   cursor: pointer;
 }
+
+/* Global App-Shell Page Polish */
+.app-shell .workspace-body > main {
+  padding: 24px 28px;
+  max-width: 1400px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.app-shell main .card {
+  background: #0d1117;
+  border: 1px solid #21262d;
+  border-radius: 14px;
+}
+
+.app-shell main .pro-hero,
+.app-shell main .hero-card,
+.app-shell main .sa-global-banner {
+  grid-column: 1 / -1;
+}
+
+.app-shell input[type="date"]::-webkit-calendar-picker-indicator,
+.app-shell input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  opacity: 0.8;
+  cursor: pointer;
+}
