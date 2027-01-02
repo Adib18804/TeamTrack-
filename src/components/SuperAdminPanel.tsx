@@ -1605,52 +1605,203 @@ export function SuperAdminPanel({
       )}
       {modalTeam && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.68)', backdropFilter: 'blur(6px)', zIndex: 1300, display: 'grid', placeItems: 'center', padding: 20 }} onClick={() => setModalTeam(null)}>
-          <div className="card" style={{ width: 'min(100%, 560px)', padding: 24, display: 'grid', gap: 14 }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="card modal-card" style={{ width: 'min(100%, 640px)', maxHeight: '88vh', overflowY: 'auto', padding: 24, display: 'grid', gap: 16 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
               <div>
-                <h2 style={{ margin: 0, fontSize: 19 }}>{modalTeam.name}</h2>
-                <div className="muted" style={{ fontSize: 12 }}>ID: {modalTeam.id} | Mode: {modalTeam.mode}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <h2 style={{ margin: 0, fontSize: 20 }}>{modalTeam.name}</h2>
+                  <span className="pill">{modalTeam.mode}</span>
+                  {(modalTeam as any).plan === 'pro' && <span className="pill" style={{ background: 'rgba(59,130,246,0.2)', color: '#93c5fd', borderColor: 'rgba(59,130,246,0.4)' }}>PRO</span>}
+                </div>
+                <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>ID: <code>{modalTeam.id}</code></div>
               </div>
               <button className="outline" type="button" onClick={() => setModalTeam(null)}>Close</button>
             </div>
-            <div style={{ display: 'grid', gap: 10 }}>
-              <div>
-                <strong>Team Leader:</strong>{' '}
-                <span className="pill">
+
+            <div style={{ display: 'grid', gap: 12, padding: 14, borderRadius: 12, background: 'rgba(255,255,255,0.025)', border: '1px solid rgba(255,255,255,0.08)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <strong style={{ fontSize: 13.5 }}>Team Leader</strong>
+                <span className="pill" style={{ background: 'rgba(16,185,129,0.16)', color: '#6ee7b7', borderColor: 'rgba(16,185,129,0.35)' }}>
                   {(() => {
                     const u = liveUsers.find((x) => x.uid === modalTeam.createdBy)
                     return u ? `${u.name} (${u.email})` : (modalTeam.createdBy || 'None')
                   })()}
                 </span>
               </div>
-              <div>
-                <strong>All Members ({(modalTeam.members || []).length}):</strong>
-                <div style={{ display: 'grid', gap: 6, marginTop: 6 }}>
-                  {(modalTeam.members || []).length === 0 ? (
-                    <span className="muted" style={{ fontSize: 12.5 }}>No members</span>
-                  ) : (
-                    (modalTeam.members || []).map((uid) => {
-                      const u = liveUsers.find((x) => x.uid === uid)
-                      const role = (modalTeam.roles && modalTeam.roles[uid]) || (uid === modalTeam.createdBy ? 'leader' : 'member')
-                      return (
-                        <div key={uid} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 10px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.08)' }}>
-                          <span style={{ fontSize: 13 }}>{u ? `${u.name} (${u.email})` : uid} <span className="pill" style={{ marginLeft: 6 }}>{role}</span></span>
-                          {uid !== modalTeam.createdBy && (
-                            <button className="outline" type="button" style={{ padding: '2px 8px', fontSize: 11 }} onClick={async () => {
-                              const { arrayRemove, doc, updateDoc } = await import('firebase/firestore')
-                              const { db } = await import('../lib/firebase')
-                              if (db) await updateDoc(doc(db, 'teams', modalTeam.id), { members: arrayRemove(uid) })
-                              setModalTeam(null)
-                            }}>Remove</button>
-                          )}
-                        </div>
-                      )
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <select
+                  id="sa-assign-leader-select"
+                  defaultValue={modalTeam.createdBy || ''}
+                  style={{ flex: 1, minWidth: 200, padding: '7px 10px', borderRadius: 8, background: 'rgba(15,23,42,0.85)', color: '#f8fafc', border: '1px solid rgba(255,255,255,0.12)', fontSize: 12.5 }}
+                >
+                  <option value="" disabled>Select user to assign as Team Leader...</option>
+                  {liveUsers.map((u) => (
+                    <option key={u.uid} value={u.uid}>{u.name} ({u.email})</option>
+                  ))}
+                </select>
+                <button
+                  className="primary"
+                  type="button"
+                  style={{ padding: '7px 12px', fontSize: 12.5 }}
+                  onClick={async () => {
+                    const sel = document.getElementById('sa-assign-leader-select') as HTMLSelectElement | null
+                    const newLeaderUid = sel?.value
+                    if (!newLeaderUid || newLeaderUid === modalTeam.createdBy) return
+                    const { arrayUnion, doc, updateDoc } = await import('firebase/firestore')
+                    const { db } = await import('../lib/firebase')
+                    if (!db) return
+                    const updatedRoles: Record<string, string> = { ...(modalTeam.roles || {}) }
+                    if (modalTeam.createdBy) updatedRoles[modalTeam.createdBy] = 'member'
+                    updatedRoles[newLeaderUid] = 'leader'
+                    await updateDoc(doc(db, 'teams', modalTeam.id), {
+                      createdBy: newLeaderUid,
+                      roles: updatedRoles,
+                      members: arrayUnion(newLeaderUid),
                     })
-                  )}
-                </div>
+                    const nextMembers = (modalTeam.members || []).includes(newLeaderUid)
+                      ? (modalTeam.members || [])
+                      : [...(modalTeam.members || []), newLeaderUid]
+                    setModalTeam({ ...modalTeam, createdBy: newLeaderUid, roles: updatedRoles, members: nextMembers })
+                  }}
+                >
+                  Change Leader
+                </button>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 12 }}>
+
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <strong style={{ fontSize: 13.5 }}>Members & Roles ({(modalTeam.members || []).length})</strong>
+                <span className="muted" style={{ fontSize: 11.5 }}>Promote to Leader / Co-Leader or Remove</span>
+              </div>
+              <div style={{ display: 'grid', gap: 8 }}>
+                {(modalTeam.members || []).length === 0 ? (
+                  <span className="muted" style={{ fontSize: 12.5, padding: '8px 0' }}>No members in this workspace yet.</span>
+                ) : (
+                  (modalTeam.members || []).map((uid) => {
+                    const u = liveUsers.find((x) => x.uid === uid)
+                    const role = (modalTeam.roles && modalTeam.roles[uid]) || (uid === modalTeam.createdBy ? 'leader' : 'member')
+                    const isLeader = uid === modalTeam.createdBy || role === 'leader'
+                    const isCoLeader = role === 'co-leader'
+                    return (
+                      <div key={uid} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 12px', borderRadius: 10, background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 13, fontWeight: 500 }}>{u ? `${u.name} (${u.email})` : uid}</span>
+                          <span
+                            className="pill"
+                            style={{
+                              fontSize: 11,
+                              background: isLeader ? 'rgba(16,185,129,0.16)' : isCoLeader ? 'rgba(59,130,246,0.18)' : 'rgba(255,255,255,0.06)',
+                              color: isLeader ? '#6ee7b7' : isCoLeader ? '#93c5fd' : '#cbd5e1',
+                              borderColor: isLeader ? 'rgba(16,185,129,0.35)' : isCoLeader ? 'rgba(59,130,246,0.35)' : 'rgba(255,255,255,0.1)',
+                            }}
+                          >
+                            {role}
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {!isLeader && (
+                            <button
+                              className="outline"
+                              type="button"
+                              style={{ padding: '3px 8px', fontSize: 11 }}
+                              onClick={async () => {
+                                const { doc, updateDoc } = await import('firebase/firestore')
+                                const { db } = await import('../lib/firebase')
+                                if (!db) return
+                                const updatedRoles: Record<string, string> = { ...(modalTeam.roles || {}) }
+                                if (modalTeam.createdBy) updatedRoles[modalTeam.createdBy] = 'member'
+                                updatedRoles[uid] = 'leader'
+                                await updateDoc(doc(db, 'teams', modalTeam.id), { createdBy: uid, roles: updatedRoles })
+                                setModalTeam({ ...modalTeam, createdBy: uid, roles: updatedRoles })
+                              }}
+                            >
+                              Make Leader
+                            </button>
+                          )}
+                          {!isLeader && (
+                            <button
+                              className="outline"
+                              type="button"
+                              style={{ padding: '3px 8px', fontSize: 11 }}
+                              onClick={async () => {
+                                const { doc, updateDoc } = await import('firebase/firestore')
+                                const { db } = await import('../lib/firebase')
+                                if (!db) return
+                                const nextRole = isCoLeader ? 'member' : 'co-leader'
+                                const updatedRoles: Record<string, string> = { ...(modalTeam.roles || {}), [uid]: nextRole }
+                                await updateDoc(doc(db, 'teams', modalTeam.id), { [`roles.${uid}`]: nextRole })
+                                setModalTeam({ ...modalTeam, roles: updatedRoles })
+                              }}
+                            >
+                              {isCoLeader ? 'Set Member' : 'Make Co-Leader'}
+                            </button>
+                          )}
+                          {!isLeader && (
+                            <button
+                              className="outline"
+                              type="button"
+                              style={{ padding: '3px 8px', fontSize: 11, color: '#fda4af', borderColor: 'rgba(244,63,94,0.3)' }}
+                              onClick={async () => {
+                                const { arrayRemove, doc, updateDoc } = await import('firebase/firestore')
+                                const { db } = await import('../lib/firebase')
+                                if (!db) return
+                                await updateDoc(doc(db, 'teams', modalTeam.id), { members: arrayRemove(uid) })
+                                setModalTeam({ ...modalTeam, members: (modalTeam.members || []).filter((m) => m !== uid) })
+                              }}
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}>
+                <select
+                  id="sa-add-member-select"
+                  defaultValue=""
+                  style={{ flex: 1, minWidth: 200, padding: '7px 10px', borderRadius: 8, background: 'rgba(15,23,42,0.85)', color: '#f8fafc', border: '1px solid rgba(255,255,255,0.12)', fontSize: 12.5 }}
+                >
+                  <option value="" disabled>Add a user to this team...</option>
+                  {liveUsers
+                    .filter((u) => !(modalTeam.members || []).includes(u.uid))
+                    .map((u) => (
+                      <option key={u.uid} value={u.uid}>{u.name} ({u.email})</option>
+                    ))}
+                </select>
+                <button
+                  className="outline"
+                  type="button"
+                  style={{ padding: '7px 12px', fontSize: 12.5 }}
+                  onClick={async () => {
+                    const sel = document.getElementById('sa-add-member-select') as HTMLSelectElement | null
+                    const newUid = sel?.value
+                    if (!newUid) return
+                    const { arrayUnion, doc, updateDoc } = await import('firebase/firestore')
+                    const { db } = await import('../lib/firebase')
+                    if (!db) return
+                    const updatedRoles: Record<string, string> = { ...(modalTeam.roles || {}), [newUid]: 'member' }
+                    await updateDoc(doc(db, 'teams', modalTeam.id), {
+                      members: arrayUnion(newUid),
+                      [`roles.${newUid}`]: 'member',
+                    })
+                    setModalTeam({
+                      ...modalTeam,
+                      members: [...(modalTeam.members || []), newUid],
+                      roles: updatedRoles,
+                    })
+                  }}
+                >
+                  + Add Member
+                </button>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 14 }}>
               <button className="primary" type="button" onClick={async () => {
                 const { doc, updateDoc } = await import('firebase/firestore')
                 const { db } = await import('../lib/firebase')
