@@ -410,6 +410,10 @@ html[data-theme='soft-ice'] {
   max-width: 100%;
 }
 
+.app-shell .sa-input.with-icon {
+  padding-left: 34px;
+}
+
 .app-shell input::placeholder,
 .app-shell textarea::placeholder {
   color: var(--muted, #94a3b8);
