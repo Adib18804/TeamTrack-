@@ -1561,7 +1561,7 @@ export function SuperAdminPanel({
             </div>
 
             <div style={{ maxHeight: 280, overflowY: 'auto' }}>
-              {inspectedTeam!.members.map((m, idx) => (
+              {(inspectedTeam?.members || []).map((m, idx) => (
                 <div key={`${m.name}-${idx}`} className="sa-list-row" style={{ padding: '10px 0' }}>
                   <div>
                     <div style={{ fontSize: 13, fontWeight: 600, color: '#fff' }}>{m.name}</div>
