@@ -385,17 +385,82 @@
   color: #ffffff;
 }
 
-/* Global workspace form controls fallback so no input/select renders white-on-white */
-.workspace-shell input:not([type='checkbox']):not([type='radio']),
-.workspace-shell select,
-.workspace-shell textarea {
-  background: var(--surface-2, rgba(15, 23, 42, 0.85));
+/* Global workspace form controls fallback so no input/select/button renders white-on-white */
+html[data-theme='crystal-dark'],
+html[data-theme='midnight-indigo'],
+html.dark {
+  color-scheme: dark;
+}
+
+html[data-theme='pure-light'],
+html[data-theme='soft-ice'] {
+  color-scheme: light;
+}
+
+.app-shell input:not([type='checkbox']):not([type='radio']),
+.app-shell select,
+.app-shell textarea {
+  background-color: var(--card-bg, #0b0e14);
   color: var(--text, #f8fafc);
   border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
   border-radius: 8px;
   padding: 8px 10px;
   font-size: 13px;
   outline: none;
+  max-width: 100%;
+}
+
+.app-shell input::placeholder,
+.app-shell textarea::placeholder {
+  color: var(--muted, #94a3b8);
+}
+
+.app-shell input:focus,
+.app-shell select:focus,
+.app-shell textarea:focus {
+  border-color: var(--accent, #3b82f6);
+}
+
+.app-shell select option {
+  background-color: var(--panel-bg, #080a0f);
+  color: var(--text, #f8fafc);
+}
+
+.app-shell button:not([class]) {
+  background-color: var(--panel-bg, #080a0f);
+  color: var(--text, #f8fafc);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.app-shell button:not([class]):hover {
+  background-color: var(--hover-bg, rgba(255, 255, 255, 0.08));
+}
+
+@media (max-width: 768px) {
+  .app-shell {
+    overflow-x: hidden;
+  }
+
+  .app-shell input:not([type='checkbox']):not([type='radio']),
+  .app-shell select,
+  .app-shell textarea {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .sa-wrap {
+    padding: 12px;
+  }
+
+  .sa-tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+  }
 }
 
 .workspace-shell input::placeholder,
