@@ -466,6 +466,26 @@ a.primary {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+}
+
+.top-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.top-title svg {
+  flex-shrink: 0;
+}
+
+button.outline,
+button.primary,
+a.outline,
+a.primary,
+.pill {
+  white-space: nowrap;
 }
 
 .search-trigger {
