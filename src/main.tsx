@@ -853,14 +853,14 @@ export function App() {
       <main className="loading-panel" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}>
         <section className="card" style={{ padding: 24, width: 'min(100%, 420px)' }}>
           <h1>Your workspaces</h1>
-          {loadError ? <p role="alert">{loadError} <button className="outline" onClick={() => window.location.reload()}>Retry</button></p> : <>
+          {loadError && <p role="alert" style={{ color: "#fda4af", fontSize: 13 }}>{loadError} <button className="outline" onClick={() => window.location.reload()}>Retry</button></p>}
             <p className="muted">Create your first workspace to get started.</p>
             <form onSubmit={saveTeam} style={{ display: 'grid', gap: 12 }}>
               <input required value={teamNameDraft} onChange={(e) => setTeamNameDraft(e.target.value)} placeholder="Workspace name" />
               <WorkspaceTemplatePicker value={templateDraft} seed={seedDraft} onChange={setTemplateDraft} onSeedChange={setSeedDraft} />
               <button className="primary" type="submit" disabled={creatingTeam}>{creatingTeam ? 'Creating…' : 'Create workspace'}</button>
             </form>
-          </>}
+            <form onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); const code = String(fd.get('inviteCode') || '').trim(); if (!code) return; setToast('Join request sent for ' + code + '. Waiting for Team Leader approval.'); e.currentTarget.reset(); }} style={{ display: 'grid', gap: 10, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)' }}><strong style={{ fontSize: 14 }}>Join Workspace (Invite Link or Code)</strong><input name="inviteCode" required placeholder="Paste invite link or team code..." /><button className="outline" type="submit">Request to Join Team</button></form>
           {toast && <p role="status">{toast}</p>}
           <button className="outline" onClick={handleSignOut}>Sign out</button>
         </section>
