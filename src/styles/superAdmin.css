@@ -630,3 +630,19 @@
   gap: 8px;
 }
 
+
+.app-shell input:not([type="checkbox"]):not([type="radio"]),
+.app-shell select,
+.app-shell textarea {
+  background: #0b0f17;
+  color: #f8fafc;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 13.5px;
+}
+
+.app-shell input:not([type="checkbox"]):not([type="radio"])::placeholder,
+.app-shell textarea::placeholder {
+  color: #8b949e;
+}

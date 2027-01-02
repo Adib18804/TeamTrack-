@@ -849,70 +849,6 @@ export function App() {
   if (isFirebaseConfigured && user && !isSuperAdmin && teamsLoadedFor !== user.uid) {
     return <div className="loading-panel" role="status">Loading your workspacesâ€¦</div>
   }
-  if (isFirebaseConfigured && user && !isSuperAdmin && teams.length === 0) {
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', width: '100%', background: 'var(--bg, #070a0f)' }}>
-        <header className="topbar" style={{ gridColumn: '1 / -1', width: '100%', justifyContent: 'space-between', padding: '0 24px', boxSizing: 'border-box' }}>
-          <div className="top-title">
-            <TeamTrackLogo size={25} />
-            <strong>TeamTracks</strong>
-            <span className="pill">Workspace Onboarding</span>
-          </div>
-          <div className="top-actions">
-            <span className="muted" style={{ fontSize: 13 }}>{user.email}</span>
-            <button className="outline" onClick={handleSignOut}>Sign out</button>
-          </div>
-        </header>
-        <main className="main-scroll" style={{ flex: 1, width: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '40px 24px', boxSizing: 'border-box' }}>
-          <div style={{ width: 'min(100%, 840px)', display: 'grid', gap: 20 }}>
-            <div style={{ textAlign: 'center' }}>
-              <h1 style={{ margin: '0 0 6px' }}>Welcome to TeamTracks</h1>
-              <p className="muted" style={{ margin: 0 }}>Create your own workspace as Leader or join an existing team with an invite link or code.</p>
-              {loadError && (
-                <p role="alert" style={{ color: '#fda4af', fontSize: 13, marginTop: 10 }}>
-                  {loadError} <button className="outline" onClick={() => window.location.reload()}>Retry</button>
-                </p>
-              )}
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
-              <section className="card" style={{ padding: 24, display: 'grid', gap: 14, alignContent: 'start', background: 'var(--panel-bg, #0d1117)', border: '1px solid var(--border, rgba(255,255,255,0.12))', borderRadius: 14 }}>
-                <div>
-                  <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>Create Workspace</h2>
-                  <p className="muted" style={{ margin: 0, fontSize: 13 }}>Start a new team or club workspace. You will be the Team Leader.</p>
-                </div>
-                <form onSubmit={saveTeam} style={{ display: 'grid', gap: 12 }}>
-                  <input required value={teamNameDraft} onChange={(e) => setTeamNameDraft(e.target.value)} placeholder="Workspace name" />
-                  <WorkspaceTemplatePicker value={templateDraft} seed={seedDraft} onChange={setTemplateDraft} onSeedChange={setSeedDraft} />
-                  <button className="primary" type="submit" disabled={creatingTeam}>{creatingTeam ? 'Creating…' : 'Create workspace'}</button>
-                </form>
-              </section>
-              <section className="card" style={{ padding: 24, display: 'grid', gap: 14, alignContent: 'start', background: 'var(--panel-bg, #0d1117)', border: '1px solid var(--border, rgba(255,255,255,0.12))', borderRadius: 14 }}>
-                <div>
-                  <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>Join Workspace</h2>
-                  <p className="muted" style={{ margin: 0, fontSize: 13 }}>Paste an invite link or team code from your Team Leader to request access.</p>
-                </div>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    const fd = new FormData(e.currentTarget)
-                    const code = String(fd.get('inviteCode') || '').trim()
-                    if (!code) return
-                    setToast('Join request sent for ' + code + '. Waiting for Team Leader approval.')
-                    e.currentTarget.reset()
-                  }}
-                  style={{ display: 'grid', gap: 12 }}
-                >
-                  <input name="inviteCode" required placeholder="Paste invite link or team code..." />
-                  <button className="outline" type="submit">Request to Join Team</button>
-                </form>
-                {toast && <p role="status" style={{ margin: 0, fontSize: 13, color: '#93c5fd' }}>{toast}</p>}
-              </section>
-            </div>
-          </div>
-        </main>
-      </div>
-    )
-  }
   return (
     <div className="app-shell">
       {loadError && <div role="alert" style={{ position: 'fixed', bottom: 16, left: 16, zIndex: 1000, padding: 12, background: 'var(--panel-bg, #252b38)', border: '1px solid var(--border)', borderRadius: 10 }}>
@@ -1262,7 +1198,48 @@ export function App() {
                 </span>
               </div>
             )}
-            {page === 'Dashboard' ? (
+            {isFirebaseConfigured && user && !isSuperAdmin && teams.length === 0 && page !== 'Explore' ? (
+              <div style={{ maxWidth: 880, margin: '24px auto', display: 'grid', gap: 20 }}>
+                <div>
+                  <h1 style={{ margin: '0 0 6px' }}>Welcome to TeamTracks</h1>
+                  <p className="muted" style={{ margin: 0 }}>Create your own workspace as Leader or join an existing team with an invite link or code.</p>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
+                  <section className="card" style={{ padding: 24, display: 'grid', gap: 14, alignContent: 'start' }}>
+                    <div>
+                      <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>Create Workspace</h2>
+                      <p className="muted" style={{ margin: 0, fontSize: 13 }}>Start a new team or club workspace. You will be the Team Leader.</p>
+                    </div>
+                    <form onSubmit={saveTeam} style={{ display: 'grid', gap: 12 }}>
+                      <input required value={teamNameDraft} onChange={(e) => setTeamNameDraft(e.target.value)} placeholder="Workspace name" />
+                      <WorkspaceTemplatePicker value={templateDraft} seed={seedDraft} onChange={setTemplateDraft} onSeedChange={setSeedDraft} />
+                      <button className="primary" type="submit" disabled={creatingTeam}>{creatingTeam ? 'Creating…' : 'Create workspace'}</button>
+                    </form>
+                  </section>
+                  <section className="card" style={{ padding: 24, display: 'grid', gap: 14, alignContent: 'start' }}>
+                    <div>
+                      <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>Join Workspace</h2>
+                      <p className="muted" style={{ margin: 0, fontSize: 13 }}>Paste an invite link or team code from your Team Leader to request access.</p>
+                    </div>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        const fd = new FormData(e.currentTarget)
+                        const code = String(fd.get('inviteCode') || '').trim()
+                        if (!code) return
+                        setToast('Join request sent for ' + code + '. Waiting for Team Leader approval.')
+                        e.currentTarget.reset()
+                      }}
+                      style={{ display: 'grid', gap: 12 }}
+                    >
+                      <input name="inviteCode" required placeholder="Paste invite link or team code..." />
+                      <button className="outline" type="submit">Request to Join Team</button>
+                    </form>
+                    {toast && <p role="status" style={{ margin: 0, fontSize: 13, color: '#93c5fd' }}>{toast}</p>}
+                  </section>
+                </div>
+              </div>
+            ) : page === 'Dashboard' ? (
               <>
                 {showOnboarding && (
                   <div className="onboarding-banner animate-fade-up">
