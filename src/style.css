@@ -88,6 +88,20 @@ textarea {
 }
 
 .discord-shell,
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+a.outline,
+a.primary {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .app-shell {
   display: flex;
   height: 100vh;

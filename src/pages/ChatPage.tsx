@@ -218,9 +218,9 @@ export default function ChatPage({ teamId, teamName, channel, userName, uid, not
         <div className="discord-chat-badge">
           <Hash size={26} />
         </div>
-        <h2>Welcome to #{channel}!</h2>
+        <h2>Topic Room: {channel}</h2>
         <p>
-          Channel in <strong>{teamName}</strong>.
+          Discussion room in <strong>{teamName}</strong>.
           {uid ? ' Synced in real time.' : ' Local preview mode.'}
         </p>
       </div>
@@ -426,8 +426,8 @@ export default function ChatPage({ teamId, teamName, channel, userName, uid, not
         <input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder={uploading ? 'Uploading attachment...' : `Message #${channel}`}
-          aria-label={`Message #${channel}`}
+          placeholder={uploading ? 'Uploading attachment...' : `Message ${channel} room...`}
+          aria-label={`Message ${channel} room`}
         />
         <button type="submit" className="primary" aria-label="Send message" disabled={uploading}>
           <Send size={16} />
