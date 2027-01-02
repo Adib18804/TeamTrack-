@@ -1177,7 +1177,7 @@ export function App() {
                 </div>
                 <div className="team-switcher-meta">
                   <strong>TeamTracks</strong>
-                  <small>System Governance</small>
+                  <small style={{ whiteSpace: 'nowrap' }}>Governance</small>
                 </div>
               </div>
               <span className="sync-badge live">Admin</span>
