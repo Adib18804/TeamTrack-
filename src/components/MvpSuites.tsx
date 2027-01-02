@@ -49,25 +49,12 @@ interface HackathonState {
 }
 
 const DEFAULT_STARTUP_EXTRA: StartupExtraState = {
-  capTable: [
-    { id: 'c1', holder: 'Founder 1 (CEO)', role: 'Common', equity: 55 },
-    { id: 'c2', holder: 'Founder 2 (CTO)', role: 'Common', equity: 35 },
-    { id: 'c3', holder: 'ESOP Pool', role: 'Options', equity: 10 },
-  ],
-  cashBalance: 24000,
-  monthlyBurn: 2000,
+  capTable: [],
+  cashBalance: 0,
+  monthlyBurn: 0,
 }
 
-const DEFAULT_CITATIONS: CitationItem[] = [
-  {
-    id: 'cit-1',
-    identifier: '10.1038/s41586-021-03819-2',
-    title: 'Highly accurate protein structure prediction with AlphaFold',
-    authors: 'Jumper et al.',
-    year: '2021',
-    note: 'Core architecture reference for our benchmark.',
-  },
-]
+const DEFAULT_CITATIONS: CitationItem[] = []
 
 function defaultTargetDate(): string {
   const d = new Date()
@@ -78,10 +65,10 @@ function defaultTargetDate(): string {
 const DEFAULT_HACKATHON: HackathonState = {
   targetDate: defaultTargetDate(),
   checks: [
-    { id: 'repo', label: 'GitHub Repo & README', done: true },
+    { id: 'repo', label: 'GitHub Repo & README', done: false },
     { id: 'slides', label: 'Pitch Slides', done: false },
     { id: 'video', label: '2-Min Demo Video', done: false },
-    { id: 'docs', label: 'Architecture Docs', done: true },
+    { id: 'docs', label: 'Architecture Docs', done: false },
   ],
 }
 
@@ -117,8 +104,7 @@ export function StartupExtraSuite({
     saveTeamModule(teamId, 'startup_extra', next, uid).catch(() => onToast('Could not sync Cap-Table'))
   }
 
-  const runwayMonths = state.monthlyBurn > 0 ? (state.cashBalance / state.monthlyBurn).toFixed(1) : '∞'
-  const portalUrl = `${window.location.origin}/?portal=${encodeURIComponent(teamName)}`
+  const runwayMonths = state.monthlyBurn > 0 ? (state.cashBalance / state.monthlyBurn).toFixed(1) : '—'
 
   return (
     <div style={{ display: 'grid', gap: 16, marginTop: 16 }}>
@@ -208,14 +194,11 @@ export function StartupExtraSuite({
           Share live project milestones and runway metrics with investors or clients without exposing internal team chat.
         </p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <input readOnly value={portalUrl} style={{ flex: 1, minWidth: 220, fontSize: 12 }} />
+          <span className="muted">Portal sharing is unavailable. Preview the snapshot below.</span>
           <button
             type="button"
             className="btn-primary"
-            onClick={() => {
-              navigator.clipboard?.writeText(portalUrl)
-              onToast('Read-only portal link copied')
-            }}
+            disabled
           >
             <Copy size={14} /> Copy Link
           </button>
@@ -237,8 +220,7 @@ export function StartupExtraSuite({
             <strong>{teamName} — Investor &amp; Client Snapshot</strong>
             <div style={{ marginTop: 6, color: 'var(--muted)', fontSize: 12 }}>
               • Runway: {runwayMonths} months · Cash: ${state.cashBalance.toLocaleString()}
-              <br />• Active Milestone: MVP Launch &amp; Beta Onboarding (On Track)
-              <br />• Internal chats &amp; private files: Hidden (Read-Only)
+              <br />• Equity holders: {state.capTable.length}
             </div>
           </div>
         )}
@@ -271,9 +253,9 @@ export function ResearchCitationSuite({
     return () => unsub()
   }, [teamId, uid])
 
-  function updateCitations(next: CitationItem[]) {
+  async function updateCitations(next: CitationItem[]) {
+    await saveTeamModule(teamId, 'research_citations', next, uid)
     setCitations(next)
-    saveTeamModule(teamId, 'research_citations', next, uid).catch(() => onToast('Could not sync citations'))
   }
 
   async function fetchPaper() {
@@ -289,14 +271,14 @@ export function ResearchCitationSuite({
         const title = Array.isArray(msg.title) ? msg.title[0] : cleanDoi
         const firstAuthor = msg.author?.[0]?.family ? `${msg.author[0].family} et al.` : 'Unknown Author'
         const year = String(msg.published?.['date-parts']?.[0]?.[0] || new Date().getFullYear())
-        updateCitations([
+        await updateCitations([
           { id: `cit-${Date.now()}`, identifier: cleanDoi, title, authors: firstAuthor, year, note: 'Added via DOI lookup' },
           ...citations,
         ])
         setDoiInput('')
         onToast('Paper metadata fetched & synced')
       } else {
-        updateCitations([
+        await updateCitations([
           { id: `cit-${Date.now()}`, identifier: id, title: `Paper (${id})`, authors: 'Team Entry', year: String(new Date().getFullYear()), note: 'Saved to workspace' },
           ...citations,
         ])
@@ -304,21 +286,18 @@ export function ResearchCitationSuite({
         onToast('Saved citation entry')
       }
     } catch {
-      updateCitations([
-        { id: `cit-${Date.now()}`, identifier: id, title: `Paper (${id})`, authors: 'Team Entry', year: String(new Date().getFullYear()), note: 'Saved offline' },
-        ...citations,
-      ])
-      setDoiInput('')
-      onToast('Could not reach Crossref; saved citation')
+      onToast('Could not fetch or save citation. Please try again.')
     } finally {
       setLoading(false)
     }
   }
 
-  function copyBibtex(c: CitationItem) {
+  async function copyBibtex(c: CitationItem) {
     const bib = `@article{${c.authors.split(' ')[0].toLowerCase()}${c.year},\n  title={${c.title}},\n  author={${c.authors}},\n  year={${c.year}},\n  doi={${c.identifier}}\n}`
-    navigator.clipboard?.writeText(bib)
-    onToast('BibTeX copied to clipboard')
+    try {
+      await navigator.clipboard.writeText(bib)
+      onToast('BibTeX copied to clipboard')
+    } catch { onToast('Could not copy BibTeX') }
   }
 
   return (
@@ -452,7 +431,7 @@ export function StudentHackathonSuite({
       <section className="panel-card">
         <div className="card-head">
           <h3>
-            <GraduationCap size={16} /> University &amp; Domain Matching
+            <GraduationCap size={16} /> University &amp; Domain Matching · Preview
           </h3>
           <select value={domainFilter} onChange={(e) => setDomainFilter(e.target.value)} style={{ fontSize: 12 }}>
             <option value="All">All Domains</option>
@@ -473,7 +452,7 @@ export function StudentHackathonSuite({
               <button
                 type="button"
                 className="btn-ghost"
-                onClick={() => onToast(`Invite sent to ${p.name}`)}
+                disabled
               >
                 <Users size={13} /> Connect
               </button>

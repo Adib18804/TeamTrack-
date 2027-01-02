@@ -1,28 +1,26 @@
-import React, { useEffect, useState } from 'react'
-import { Award, Flame, Pause, Play, Plus, RotateCcw, Timer, Users } from 'lucide-react'
-import type { WorkspaceItem } from '../lib/dataService'
+import React, { useEffect, useRef, useState } from 'react'
+import { Pause, Play, Plus, RotateCcw, Timer, Users } from 'lucide-react'
+import { saveTeamModule, subscribeTeamModule, type WorkspaceItem } from '../lib/dataService'
+import { weeklySummary } from '../lib/workspaceMetrics'
 
 export function FocusRoomWidget() {
   const [mode, setMode] = useState<'focus' | 'break'>('focus')
   const [seconds, setSeconds] = useState(25 * 60)
-  const [running, setRunning] = useState(false)
+  const [deadline, setDeadline] = useState<number | null>(null)
+  const running = deadline !== null
 
   useEffect(() => {
-    if (!running) return
+    if (deadline === null) return
     const id = window.setInterval(() => {
-      setSeconds((s) => {
-        if (s <= 1) {
-          setRunning(false)
-          return 0
-        }
-        return s - 1
-      })
-    }, 1000)
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+      setSeconds(remaining)
+      if (remaining === 0) setDeadline(null)
+    }, 250)
     return () => window.clearInterval(id)
-  }, [running])
+  }, [deadline])
 
   function switchMode(next: 'focus' | 'break') {
-    setRunning(false)
+    setDeadline(null)
     setMode(next)
     setSeconds(next === 'focus' ? 25 * 60 : 5 * 60)
   }
@@ -37,7 +35,7 @@ export function FocusRoomWidget() {
           <h2>
             <Timer size={16} className="inline-icon" /> Focus Room
           </h2>
-          <p>Shared Pomodoro session for deep work</p>
+          <p>Personal Pomodoro session for deep work</p>
         </div>
         <div className="mini-tabs">
           <button
@@ -58,7 +56,14 @@ export function FocusRoomWidget() {
       </div>
       <div className="focus-clock">{mm}:{ss}</div>
       <div className="focus-actions">
-        <button type="button" className="primary" onClick={() => setRunning(!running)}>
+        <button type="button" className="primary" onClick={() => {
+          if (running) setDeadline(null)
+          else {
+            const duration = seconds || (mode === 'focus' ? 25 * 60 : 5 * 60)
+            setSeconds(duration)
+            setDeadline(Date.now() + duration * 1000)
+          }
+        }}>
           {running ? <Pause size={15} /> : <Play size={15} />}
           {running ? 'Pause' : 'Start Focus'}
         </button>
@@ -77,17 +82,41 @@ export function FocusRoomWidget() {
 
 export function MeetingNotesWidget({
   onCreateTask,
+  teamId,
+  uid,
+  onNotify,
 }: {
   onCreateTask: (title: string) => Promise<void>
+  teamId: string
+  uid: string | null
+  onNotify: (message: string) => void
 }) {
   const [note, setNote] = useState('')
+  const dirty = useRef(false)
   const [actionItem, setActionItem] = useState('')
+  useEffect(() => subscribeTeamModule(teamId, 'meeting_notes', uid, '', (value) => {
+    if (!dirty.current) setNote(value)
+  }), [teamId, uid])
+
+  async function saveNotes() {
+    try {
+      await saveTeamModule(teamId, 'meeting_notes', note, uid)
+      dirty.current = false
+      onNotify('Meeting notes saved')
+    } catch {
+      onNotify('Could not save meeting notes')
+    }
+  }
 
   async function handleAddAction(e: React.FormEvent) {
     e.preventDefault()
     if (!actionItem.trim()) return
-    await onCreateTask(actionItem.trim())
-    setActionItem('')
+    try {
+      await onCreateTask(actionItem.trim())
+      setActionItem('')
+    } catch {
+      onNotify('Could not create task')
+    }
   }
 
   return (
@@ -102,9 +131,10 @@ export function MeetingNotesWidget({
         className="notes-area"
         rows={3}
         value={note}
-        onChange={(e) => setNote(e.target.value)}
+        onChange={(e) => { dirty.current = true; setNote(e.target.value) }}
         placeholder="Write quick meeting summary..."
       />
+      <button type="button" className="outline" onClick={saveNotes}>Save notes</button>
       <form className="action-row" onSubmit={handleAddAction}>
         <input
           value={actionItem}
@@ -159,9 +189,7 @@ export function WorkloadWidget({ items }: { items: WorkspaceItem[] }) {
 }
 
 export function DigestWidget({ items }: { items: WorkspaceItem[] }) {
-  const completed = items.filter((i) => i.kind === 'Tasks' && i.done).length
-  const total = items.length
-  const streak = Math.max(1, Math.min(30, completed + 1))
+  const weekly = weeklySummary(items, new Date())
 
   return (
     <section className="panel digest-card">
@@ -170,24 +198,15 @@ export function DigestWidget({ items }: { items: WorkspaceItem[] }) {
           <h2>Weekly Team Digest</h2>
           <p>Gamification &amp; contribution summary</p>
         </div>
-        <span className="streak-pill">
-          <Flame size={14} /> {streak}d streak
-        </span>
       </div>
       <div className="digest-metrics">
         <div>
-          <strong>{completed}</strong>
-          <small>Tasks shipped</small>
+          <strong>{weekly.completed}</strong>
+          <small>Completed tasks created this week</small>
         </div>
         <div>
-          <strong>{total}</strong>
-          <small>Total items</small>
-        </div>
-        <div>
-          <span className="badge-pill">
-            <Award size={14} /> Builder
-          </span>
-          <small>Active badge</small>
+          <strong>{weekly.total}</strong>
+          <small>Items created this week</small>
         </div>
       </div>
     </section>

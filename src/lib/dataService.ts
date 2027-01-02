@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   onSnapshot,
   orderBy,
   query,
@@ -24,13 +25,14 @@ export type Page =
   | 'Chat'
   | 'Activity'
   | 'Explore'
+  | 'Club'
   | 'ProSuite'
   | 'Admin'
 
 export type TeamMode = 'student' | 'startup' | 'research'
 export type TeamPlan = 'free' | 'pro'
 
-export type ItemKind = Exclude<Page, 'Dashboard' | 'Activity' | 'Admin' | 'ProSuite'>
+export type ItemKind = Exclude<Page, 'Dashboard' | 'Activity' | 'Admin' | 'ProSuite' | 'Club'>
 
 export interface Team {
   id: string
@@ -39,6 +41,7 @@ export interface Team {
   color: string
   role: 'leader' | 'co-leader' | 'member'
   mode?: TeamMode
+  templateId?: string
   plan?: TeamPlan
   createdBy?: string
   roles?: Record<string, 'leader' | 'co-leader' | 'member'>
@@ -146,11 +149,12 @@ function readLocalObject<T>(key: string, fallback: T): T {
 }
 
 function writeLocal<T>(key: string, value: T) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    // Ignore storage quota errors
-  }
+  localStorage.setItem(key, JSON.stringify(value))
+  window.dispatchEvent(new Event('teamtrack-preview-updated'))
+}
+
+function reportLoadError(area: string) {
+  window.dispatchEvent(new CustomEvent('teamtrack-load-error', { detail: `Could not load ${area}. Please refresh to retry.` }))
 }
 
 export function subscribeTeams(uid: string | null, onData: (teams: Team[]) => void): () => void {
@@ -159,10 +163,6 @@ export function subscribeTeams(uid: string | null, onData: (teams: Team[]) => vo
     return onSnapshot(
       q,
       (snap) => {
-        if (snap.empty) {
-          onData(DEFAULT_TEAMS)
-          return
-        }
         const teams = snap.docs.map((d) => {
           const data = d.data() as Omit<Team, 'id'>
           const myRole = data.roles?.[uid] ?? data.role ?? 'member'
@@ -170,10 +170,10 @@ export function subscribeTeams(uid: string | null, onData: (teams: Team[]) => vo
         })
         onData(teams)
       },
-      () => onData(readLocal(TEAMS_KEY, DEFAULT_TEAMS))
+      () => { onData([]); reportLoadError('workspaces') }
     )
   }
-  onData(readLocal(TEAMS_KEY, DEFAULT_TEAMS))
+  onData(isFirebaseConfigured ? [] : readLocal(TEAMS_KEY, DEFAULT_TEAMS))
   return () => {}
 }
 
@@ -181,6 +181,7 @@ export async function createTeam(
   name: string,
   uid: string | null,
   mode: TeamMode = 'student',
+  templateId?: string,
 ): Promise<Team> {
   const clean = name.trim()
   const initials =
@@ -201,16 +202,17 @@ export async function createTeam(
       color,
       role: 'leader',
       mode,
+      ...(templateId ? { templateId } : {}),
       plan,
       members: [uid],
       roles,
       createdBy: uid,
       createdAt: serverTimestamp(),
     })
-    return { id: ref.id, name: clean, initials, color, role: 'leader', mode, plan, createdBy: uid, roles }
+    return { id: ref.id, name: clean, initials, color, role: 'leader', mode, plan, templateId, createdBy: uid, roles }
   }
 
-  const next: Team = { id: window.crypto.randomUUID(), name: clean, initials, color, role: 'leader', mode, plan }
+  const next: Team = { id: window.crypto.randomUUID(), name: clean, initials, color, role: 'leader', mode, plan, templateId }
   const existing = readLocal(TEAMS_KEY, DEFAULT_TEAMS)
   writeLocal(TEAMS_KEY, [...existing, next])
   return next
@@ -236,10 +238,7 @@ export function subscribeItems(
         }))
         onData(items)
       },
-      () => {
-        const local = readLocal<WorkspaceItem[]>(ITEMS_KEY, [])
-        onData(local.filter((i) => !i.teamId || i.teamId === teamId))
-      }
+      () => { onData([]); reportLoadError('workspace items') }
     )
   }
 
@@ -330,10 +329,7 @@ export function subscribeMessages(
         }))
         onData(msgs)
       },
-      () => {
-        const local = readLocal<ChatMessage[]>(CHAT_KEY, [])
-        onData(local.filter((m) => m.teamId === teamId && m.channel === channel))
-      }
+      () => { onData([]); reportLoadError('chat messages') }
     )
   }
 
@@ -358,10 +354,7 @@ export function subscribeDecisions(
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         onData(decisions)
       },
-      () => {
-        const local = readLocal<ChatMessage[]>(CHAT_KEY, [])
-        onData(local.filter((m) => m.teamId === teamId && (m.isDecision || m.pinned)))
-      }
+      () => { onData([]); reportLoadError('decisions') }
     )
   }
   const local = readLocal<ChatMessage[]>(CHAT_KEY, [])
@@ -432,7 +425,7 @@ export function subscribeTaskComments(
           .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
         onData(comments)
       },
-      () => onData(readLocal<TaskThreadComment[]>(storageKey, []))
+      () => { onData([]); reportLoadError('task comments') }
     )
   }
   onData(readLocal<TaskThreadComment[]>(storageKey, []))
@@ -475,7 +468,7 @@ export function subscribeApprovals(
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         onData(list)
       },
-      () => onData(readLocal<ApprovalRequestRecord[]>(storageKey, []))
+      () => { onData([]); reportLoadError('approval requests') }
     )
   }
   onData(readLocal<ApprovalRequestRecord[]>(storageKey, []))
@@ -541,9 +534,9 @@ export function subscribeTeamModule<T>(
             return
           }
         }
-        onData(readLocalObject<T>(localKey, fallback))
+        onData(fallback)
       },
-      () => onData(readLocalObject<T>(localKey, fallback))
+      () => { onData(fallback); reportLoadError('workspace module') }
     )
   }
   onData(readLocalObject<T>(localKey, fallback))
@@ -557,7 +550,6 @@ export async function saveTeamModule<T>(
   uid: string | null
 ): Promise<void> {
   const localKey = `teamtrack-mod-${teamId}__${moduleKey}`
-  writeLocal(localKey, payload)
   if (isFirebaseConfigured && db && uid) {
     await setDoc(
       doc(db, 'teamModules', `${teamId}__${moduleKey}`),
@@ -570,6 +562,8 @@ export async function saveTeamModule<T>(
       },
       { merge: true }
     )
+  } else {
+    writeLocal(localKey, payload)
   }
 }
 
@@ -580,10 +574,20 @@ export interface UserProfile {
   university: string
   interestedDomain: string
   futureGoal: string
+  bio?: string
+  githubUrl?: string
+  linkedinUrl?: string
+}
+
+export async function loadUserProfile(uid: string): Promise<UserProfile | null> {
+  if (isFirebaseConfigured && db) {
+    const snapshot = await getDoc(doc(db, 'users', uid))
+    return snapshot.exists() ? snapshot.data() as UserProfile : null
+  }
+  return readLocal<UserProfile[]>('teamtrack-user-profile-v1', []).find((profile) => profile.uid === uid) ?? null
 }
 
 export async function saveUserProfile(profile: UserProfile): Promise<void> {
-  writeLocal('teamtrack-user-profile-v1', [profile])
   if (isFirebaseConfigured && db && profile.uid) {
     await setDoc(
       doc(db, 'users', profile.uid),
@@ -593,6 +597,8 @@ export async function saveUserProfile(profile: UserProfile): Promise<void> {
       },
       { merge: true }
     )
+  } else {
+    writeLocal('teamtrack-user-profile-v1', [profile])
   }
 }
 

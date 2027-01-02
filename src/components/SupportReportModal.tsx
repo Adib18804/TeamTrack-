@@ -15,7 +15,7 @@ interface SupportReportModalProps {
     targetUserEmail?: string
     targetTeamName?: string
     description: string
-  }) => void
+  }) => Promise<void>
 }
 
 const CATEGORIES: ReportCategory[] = [
@@ -37,6 +37,8 @@ export function SupportReportModal({
   const [category, setCategory] = useState<ReportCategory>('Harassment / Abuse')
   const [targetUserEmail, setTargetUserEmail] = useState('')
   const [description, setDescription] = useState('')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
 
   if (!open) return null
 
@@ -45,19 +47,27 @@ export function SupportReportModal({
     category === 'Profanity / Hate Speech' ||
     category === 'Spam / Fake Team'
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!description.trim()) return
-    onSubmit({
+    setSaving(true)
+    setError('')
+    try {
+      await onSubmit({
       type: isViolation ? 'violation' : 'support',
       category,
-      targetUserEmail: targetUserEmail.trim() || undefined,
-      targetTeamName: activeTeamName,
+      ...(targetUserEmail.trim() ? { targetUserEmail: targetUserEmail.trim() } : {}),
+      ...(activeTeamName ? { targetTeamName: activeTeamName } : {}),
       description: description.trim(),
-    })
-    setTargetUserEmail('')
-    setDescription('')
-    onClose()
+      })
+      setTargetUserEmail('')
+      setDescription('')
+      onClose()
+    } catch {
+      setError('Could not submit your report. Please try again.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -122,13 +132,14 @@ export function SupportReportModal({
           <div style={{ fontSize: 11, color: '#94a3b8' }}>
             Submitting as {reporterName || 'Guest'} ({reporterEmail || 'guest@teamtracks.app'}).
           </div>
+          {error && <p role="alert">{error}</p>}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 4 }}>
             <button type="button" onClick={onClose} className="sa-btn">
               Cancel
             </button>
-            <button type="submit" className="sa-btn sa-btn-primary">
-              Submit Ticket
+            <button type="submit" disabled={saving} className="sa-btn sa-btn-primary">
+              {saving ? 'Submitting…' : 'Submit Ticket'}
             </button>
           </div>
         </form>

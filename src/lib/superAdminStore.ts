@@ -1,4 +1,4 @@
-import { doc, onSnapshot, setDoc } from 'firebase/firestore'
+import { arrayUnion, doc, onSnapshot, setDoc } from 'firebase/firestore'
 import { db, isFirebaseConfigured } from './firebase'
 
 export type TeamStatus = 'Active' | 'Suspended'
@@ -309,17 +309,20 @@ export function loadSuperAdminState(): SuperAdminState {
   }
 }
 
-export function saveSuperAdminState(state: SuperAdminState): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
-  } catch {
-    // ignore storage quota errors
-  }
+export async function saveSuperAdminState(state: SuperAdminState): Promise<void> {
   if (isFirebaseConfigured && db) {
-    setDoc(doc(db, 'platformGovernance', 'state'), state, { merge: true }).catch(() => {
-      // Fallback gracefully if offline or rules prevent write
-    })
+    await setDoc(doc(db, 'platformGovernance', 'state'), state, { merge: true })
+  } else {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
   }
+}
+
+export async function submitSupportReport(ticket: AdminReportTicket, entry: AdminAuditLog): Promise<void> {
+  if (!isFirebaseConfigured || !db) throw new Error('Cloud reporting is unavailable')
+  await setDoc(doc(db, 'platformGovernance', 'state'), {
+    reports: arrayUnion(ticket),
+    auditLogs: arrayUnion(entry),
+  }, { merge: true })
 }
 
 export function subscribeSuperAdminState(
@@ -346,7 +349,7 @@ export function subscribeSuperAdminState(
       onUpdate(merged)
     },
     () => {
-      // ignore snapshot permission/network errors when unauthenticated
+      window.dispatchEvent(new CustomEvent('teamtrack-load-error', { detail: 'Could not load platform settings. Please refresh to retry.' }))
     }
   )
 }

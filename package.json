@@ -9,6 +9,7 @@
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
     "cleanup:setup": "node scripts/setup-cleanup.mjs",
     "cleanup:dry-run": "node scripts/cleanup-firestore.mjs",
     "cleanup:apply": "node scripts/cleanup-firestore.mjs --apply --confirm-project=teamtrack-1bfdb"

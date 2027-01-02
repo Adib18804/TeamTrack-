@@ -353,6 +353,79 @@ textarea {
   gap: 12px;
 }
 
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 17px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 16px;
+  letter-spacing: -0.03em;
+}
+
+.sidebar-brand svg {
+  box-sizing: content-box;
+  padding: 4px;
+  background: #365edc;
+  border-radius: 9px;
+}
+
+.top-workspace-switcher {
+  min-width: 0;
+  width: 205px;
+  flex-shrink: 0;
+}
+
+.top-workspace-switcher .team-switcher-wrap {
+  padding: 0;
+  border: 0;
+}
+
+.top-workspace-switcher .team-switcher-btn {
+  padding: 5px 8px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.top-workspace-switcher .team-switcher-menu {
+  left: 0;
+  right: auto;
+  width: min(300px, 85vw);
+  max-height: 65vh;
+  overflow-y: auto;
+}
+
+.template-picker { display: grid; gap: 6px; }
+.template-picker .template-seed { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.template-seed input { width: auto; }
+.public-explore { min-height: 100vh; background: var(--main-bg); padding: 20px; }
+.public-explore > header { max-width: 1120px; margin: 0 auto 20px; display: flex; align-items: center; gap: 14px; }
+
+.club-workspace-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+.club-form { display: grid; gap: 10px; margin: 14px 0; }
+.club-form label { display: grid; gap: 5px; font-size: 13px; }
+.club-form input, .club-form select, .club-form textarea {
+  width: 100%; padding: 9px 10px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--main-bg); color: var(--text);
+}
+.club-list-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--border); }
+.club-list-row small { display: block; color: var(--muted); }
+.modal[aria-label="Edit profile"] { max-height: 90vh; overflow-y: auto; }
+
+@media (max-width: 768px) {
+  .top-workspace-switcher { width: 125px; }
+  .top-workspace-switcher .team-switcher-meta small,
+  .breadcrumbs > .muted-icon,
+  .breadcrumbs > .topbar-divider,
+  .breadcrumbs > strong { display: none; }
+  .top-workspace-switcher .team-dot { width: 24px; height: 24px; }
+  .top-workspace-switcher .team-switcher-left { gap: 6px; }
+}
+
 .breadcrumbs {
   display: flex;
   align-items: center;

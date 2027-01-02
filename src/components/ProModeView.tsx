@@ -45,35 +45,13 @@ interface ExperimentItem {
   stage: 'Question' | 'Hypothesis' | 'Methodology' | 'Result'
 }
 
-const DEFAULT_STOCK: StockItem[] = [
-  { id: 's1', sku: 'SKU-101', name: 'Hardware Sensor Kit', qty: 14, minQty: 10, price: 45 },
-  { id: 's2', sku: 'SKU-102', name: 'NFC Smart Tag Pack', qty: 4, minQty: 10, price: 18 },
-]
+const DEFAULT_STOCK: StockItem[] = []
 
-const DEFAULT_FINANCE: FinanceEntry[] = [
-  { id: 'f1', label: 'Pilot Client Retainer', amount: 1200, type: 'revenue', date: 'This month' },
-  { id: 'f2', label: 'Cloud & API Hosting', amount: 180, type: 'expense', date: 'This month' },
-]
+const DEFAULT_FINANCE: FinanceEntry[] = []
 
-const DEFAULT_DEALS: DealItem[] = [
-  { id: 'd1', client: 'NorthTech Labs', stage: 'Active', value: 2400 },
-  { id: 'd2', client: 'GreenCampus Co.', stage: 'Proposal', value: 950 },
-]
+const DEFAULT_DEALS: DealItem[] = []
 
-const DEFAULT_EXPERIMENTS: ExperimentItem[] = [
-  {
-    id: 'e1',
-    title: 'Attention Pruning on Edge Devices',
-    hypothesis: 'Structured 30% head pruning preserves >97% accuracy',
-    stage: 'Methodology',
-  },
-  {
-    id: 'e2',
-    title: 'Bangla OCR Dataset Augmentation',
-    hypothesis: 'Synthetic noise improves low-light F1 by 4.2%',
-    stage: 'Result',
-  },
-]
+const DEFAULT_EXPERIMENTS: ExperimentItem[] = []
 
 export function ProModeView({
   team,

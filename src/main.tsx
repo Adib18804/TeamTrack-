@@ -1,11 +1,12 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { SuperAdminPanel, type AdminTab } from './components/SuperAdminPanel'
+import type { AdminTab } from './components/SuperAdminPanel'
 import { SupportReportModal } from './components/SupportReportModal'
 import {
   appendAuditLog,
   loadSuperAdminState,
   saveSuperAdminState,
+  submitSupportReport,
   subscribeSuperAdminState,
   type SuperAdminState,
 } from './lib/superAdminStore'
@@ -25,7 +26,6 @@ import {
   AlertCircle,
   ArrowDownLeft,
   ArrowRight,
-  Bell,
   BookOpen,
   Check,
   CheckCircle2,
@@ -39,7 +39,6 @@ import {
   GraduationCap,
   Layers3,
   LayoutDashboard,
-  Lock,
   LogIn,
   LogOut,
   Menu,
@@ -48,17 +47,18 @@ import {
   Plus,
   Search,
   Shield,
-  Sparkles,
   Sun,
   Trash2,
-  User as UserIcon,
   Users,
   X,
 } from 'lucide-react'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { LandingPage } from './components/LandingPage'
-import { ProModeView } from './components/ProModeView'
-import { ExploreAndClubView } from './components/ExploreAndClubView'
+import { NotificationInbox } from './components/NotificationInbox'
+import { WorkspaceTemplatePicker } from './components/WorkspaceTemplatePicker'
+import { ProfileEditor } from './components/ProfileEditor'
+import { ClubWorkspace } from './components/ClubWorkspace'
+import { workspaceTemplates } from './lib/workspaceTemplates'
 import { DecisionsLogCard, LeaderApprovalQueue, TaskThreadModal } from './components/CollaborationHub'
 import { hasPermission, ROLE_META } from './lib/rbac'
 import {
@@ -74,6 +74,7 @@ import {
   createWorkspaceItem,
   DEFAULT_TEAMS,
   deleteWorkspaceItem,
+  loadUserProfile,
   saveUserProfile,
   subscribeItems,
   subscribeTeams,
@@ -82,12 +83,14 @@ import {
   type ItemKind,
   type Page,
   type Team,
-  type TeamMode,
   type WorkspaceItem,
 } from './lib/dataService'
 import './style.css'
 
 const ChatPage = lazy(() => import('./pages/ChatPage'))
+const SuperAdminPanel = lazy(() => import('./components/SuperAdminPanel').then((m) => ({ default: m.SuperAdminPanel })))
+const ProModeView = lazy(() => import('./components/ProModeView').then((m) => ({ default: m.ProModeView })))
+const ExploreAndClubView = lazy(() => import('./components/ExploreAndClubView').then((m) => ({ default: m.ExploreAndClubView })))
 
 const workspaceNav: { label: Page; slug: string; icon: React.ComponentType<{ size?: number | string }> }[] = [
   { label: 'Dashboard', slug: 'Dashboard', icon: LayoutDashboard },
@@ -111,6 +114,17 @@ function TeamTrackLogo({ size = 24 }: { size?: number }) {
 }
 
 const chatChannels = ['general', 'announcements', 'dev-chat']
+const navigablePages: Page[] = ['Dashboard', 'Projects', 'Tasks', 'Learning', 'Research', 'Resources', 'Chat', 'Activity', 'Explore', 'ProSuite', 'Club']
+
+function pageFromUrl(): Page {
+  const view = new URLSearchParams(window.location.search).get('view')
+  return navigablePages.find((page) => page === view) ?? (window.location.pathname === '/explore' ? 'Explore' : 'Dashboard')
+}
+
+function channelFromUrl() {
+  const channel = new URLSearchParams(window.location.search).get('channel')
+  return channel && chatChannels.includes(channel) ? channel : 'general'
+}
 
 export function App() {
   const [user, setUser] = useState<User | null>(null)
@@ -118,16 +132,19 @@ export function App() {
   const [enteredWorkspace, setEnteredWorkspace] = useState<boolean>(
     () => localStorage.getItem('teamtracks-entered-workspace') === 'true'
   )
-  const [teams, setTeams] = useState<Team[]>(DEFAULT_TEAMS)
+  const [teams, setTeams] = useState<Team[]>(isFirebaseConfigured ? [] : DEFAULT_TEAMS)
+  const [teamsLoadedFor, setTeamsLoadedFor] = useState<string | null>(null)
   const [activeTeamId, setActiveTeamId] = useState<string>(DEFAULT_TEAMS[0].id)
-  const [page, setPage] = useState<Page>('Dashboard')
+  const [page, setPage] = useState<Page>(pageFromUrl)
   const [threadItem, setThreadItem] = useState<WorkspaceItem | null>(null)
-  const [activeChannel, setActiveChannel] = useState<string>('general')
+  const [activeChannel, setActiveChannel] = useState<string>(channelFromUrl)
   const [items, setItems] = useState<WorkspaceItem[]>([])
   const [modal, setModal] = useState<'create' | 'search' | 'team' | 'auth' | null>(null)
   const [showTeamMenu, setShowTeamMenu] = useState(false)
   const [adminTab, setAdminTab] = useState<AdminTab>('overview')
   const [showProfileMenu, setShowProfileMenu] = useState(false)
+  const [showProfileEditor, setShowProfileEditor] = useState(false)
+  const [profileDisplay, setProfileDisplay] = useState<{ uid: string; name: string } | null>(null)
   const [authMode, setAuthMode] = useState<'signin' | 'register'>('signin')
   const [authAccountType, setAuthAccountType] = useState<'personal' | 'club'>('personal')
   const [authName, setAuthName] = useState('')
@@ -162,29 +179,34 @@ export function App() {
   const [title, setTitle] = useState('')
   const [detail, setDetail] = useState('')
   const [teamNameDraft, setTeamNameDraft] = useState('')
-  const [teamModeDraft, setTeamModeDraft] = useState<TeamMode>('student')
+  const [templateDraft, setTemplateDraft] = useState('student')
+  const [seedDraft, setSeedDraft] = useState(true)
+  const [creatingTeam, setCreatingTeam] = useState(false)
   const [query, setQuery] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
   const [toast, setToast] = useState('')
+  const [loadError, setLoadError] = useState('')
   const [menu, setMenu] = useState(false)
   const [showMembers, setShowMembers] = useState(false)
   const [showSupportModal, setShowSupportModal] = useState(false)
   const [superAdminState, setSuperAdminState] = useState<SuperAdminState>(() =>
     loadSuperAdminState()
   )
-  const updateSuperAdminState = (next: SuperAdminState) => {
-    setSuperAdminState(next)
-    saveSuperAdminState(next)
+  const updateSuperAdminState = async (next: SuperAdminState) => {
+    try {
+      await saveSuperAdminState(next)
+      setSuperAdminState(next)
+      setToast('Platform settings saved')
+    } catch {
+      setToast('Could not save platform settings. Please try again.')
+      return false
+    }
+    return true
   }
-  useEffect(() => {
-    const unsub = subscribeSuperAdminState((remote) => {
-      setSuperAdminState(remote)
-    })
-    return () => unsub()
-  }, [user?.uid])
   const [showOnboarding, setShowOnboarding] = useState(
     () => localStorage.getItem('teamtracks-onboarding-dismissed') !== 'true'
   )
+  const [visitedChat, setVisitedChat] = useState(() => localStorage.getItem('teamtracks-visited-chat') === 'true')
   const THEMES = ['crystal-dark', 'midnight-indigo', 'pure-light', 'soft-ice'] as const
   type ThemeId = (typeof THEMES)[number]
   const THEME_LABELS: Record<ThemeId, string> = {
@@ -203,6 +225,10 @@ export function App() {
 
   const adminEmail = String(import.meta.env.VITE_DEMO_ADMIN_EMAIL ?? '').trim().toLowerCase()
   const isSuperAdmin = (!isFirebaseConfigured && !user) || (Boolean(user) && Boolean(adminEmail) && user?.email?.toLowerCase() === adminEmail)
+  useEffect(() => {
+    if (!isSuperAdmin) return
+    return subscribeSuperAdminState(setSuperAdminState)
+  }, [isSuperAdmin])
   const activeTeam = useMemo(
     () => teams.find((t) => t.id === activeTeamId) || teams[0] || DEFAULT_TEAMS[0],
     [teams, activeTeamId]
@@ -213,10 +239,7 @@ export function App() {
   }, [enteredWorkspace])
 
   useEffect(() => {
-    if (!auth) {
-      setAuthReady(true)
-      return
-    }
+    if (!auth) return
     return onAuthStateChanged(auth, (u) => {
       setUser(u)
       if (u) {
@@ -232,8 +255,18 @@ export function App() {
   }, [adminEmail])
 
   useEffect(() => {
+    if (!user?.uid) return
+    let active = true
+    loadUserProfile(user.uid).then((profile) => {
+      if (active && profile?.name) setProfileDisplay({ uid: profile.uid, name: profile.name })
+    }).catch(() => { /* The profile editor can retry loading. */ })
+    return () => { active = false }
+  }, [user?.uid])
+
+  useEffect(() => {
     const unsub = subscribeTeams(user?.uid ?? null, (next) => {
       setTeams(next)
+      setTeamsLoadedFor(user?.uid ?? null)
       if (!next.some((t) => t.id === activeTeamId) && next[0]) {
         setActiveTeamId(next[0].id)
       }
@@ -242,9 +275,10 @@ export function App() {
   }, [user?.uid, activeTeamId])
 
   useEffect(() => {
+    if (!teams.some((team) => team.id === activeTeam.id)) return
     const unsub = subscribeItems(activeTeam.id, user?.uid ?? null, setItems)
     return () => unsub()
-  }, [activeTeam.id, user?.uid])
+  }, [activeTeam.id, teams, user?.uid])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearchTerm(query.trim().toLowerCase()), 180)
@@ -256,6 +290,12 @@ export function App() {
     const timer = window.setTimeout(() => setToast(''), 3500)
     return () => window.clearTimeout(timer)
   }, [toast])
+
+  useEffect(() => {
+    const handler = (event: Event) => setLoadError((event as CustomEvent<string>).detail)
+    window.addEventListener('teamtrack-load-error', handler)
+    return () => window.removeEventListener('teamtrack-load-error', handler)
+  }, [])
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
@@ -273,10 +313,22 @@ export function App() {
       if (e.key === 'Escape') {
         setModal(null)
         setMenu(false)
+        setShowProfileEditor(false)
       }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
+  }, [])
+
+  useEffect(() => {
+    const restore = () => {
+      setPage(pageFromUrl())
+      setActiveChannel(channelFromUrl())
+      setModal(null)
+      setMenu(false)
+    }
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
   }, [])
 
   const tasks = items.filter((i) => i.kind === 'Tasks')
@@ -287,12 +339,23 @@ export function App() {
     setPage(next)
     setMenu(false)
     setModal(null)
+    const url = new URL(window.location.href)
+    if (url.pathname === '/explore') url.pathname = '/'
+    if (next === 'Admin') url.searchParams.delete('view')
+    else url.searchParams.set('view', next)
+    url.searchParams.delete('channel')
+    url.hash = ''
+    window.history.pushState(null, '', url)
   }
 
   function openChannel(ch: string) {
     setActiveChannel(ch)
-    setPage('Chat')
-    setMenu(false)
+    setVisitedChat(true)
+    localStorage.setItem('teamtracks-visited-chat', 'true')
+    navigate('Chat')
+    const url = new URL(window.location.href)
+    url.searchParams.set('channel', ch)
+    window.history.replaceState(null, '', url)
   }
 
   function openCreate(next: ItemKind = 'Tasks') {
@@ -329,27 +392,38 @@ export function App() {
 
   async function saveTeam(e: React.FormEvent) {
     e.preventDefault()
-    if (!teamNameDraft.trim()) return
+    if (!teamNameDraft.trim() || creatingTeam) return
+    const template = workspaceTemplates.find((entry) => entry.id === templateDraft) ?? workspaceTemplates[0]
+    setCreatingTeam(true)
     try {
-      const created = await createTeam(teamNameDraft, user?.uid ?? null, teamModeDraft)
+      const created = await createTeam(teamNameDraft, user?.uid ?? null, template.mode, template.id)
+      const starters = seedDraft ? await Promise.allSettled(template.starters.map((starter) =>
+        createWorkspaceItem({ ...starter, teamId: created.id, done: false, author: user?.displayName || 'Guest' }, user?.uid ?? null)
+      )) : []
       if (!user?.uid) {
         setTeams((old) => [...old, created])
       }
       setActiveTeamId(created.id)
       setTeamNameDraft('')
       setModal(null)
-      setToast(`Switched to ${created.name}`)
+      setToast(starters.some((result) => result.status === 'rejected')
+        ? `Created ${created.name}, but some starter items could not be saved.`
+        : `Switched to ${created.name}`)
     } catch {
       setToast('Could not create team')
+    } finally {
+      setCreatingTeam(false)
     }
   }
 
   async function handleToggle(item: WorkspaceItem) {
     const nextDone = !item.done
-    if (!user?.uid) {
-      setItems((old) => old.map((i) => (i.id === item.id ? { ...i, done: nextDone } : i)))
+    try {
+      await toggleWorkspaceItem(item.id, nextDone, user?.uid ?? null)
+      if (!user?.uid) setItems((old) => old.map((i) => (i.id === item.id ? { ...i, done: nextDone } : i)))
+    } catch {
+      setToast('Could not update item. Please try again.')
     }
-    await toggleWorkspaceItem(item.id, nextDone, user?.uid ?? null)
   }
 
   async function handleDelete(id: string) {
@@ -361,26 +435,32 @@ export function App() {
       )
       return
     }
-    if (!user?.uid) {
-      setItems((old) => old.filter((i) => i.id !== id))
+    try {
+      await deleteWorkspaceItem(id, user?.uid ?? null)
+      if (!user?.uid) setItems((old) => old.filter((i) => i.id !== id))
+      setToast('Item removed')
+    } catch {
+      setToast('Could not remove item. Please try again.')
     }
-    await deleteWorkspaceItem(id, user?.uid ?? null)
-    setToast('Item removed')
   }
 
   async function handleUpvote(item: WorkspaceItem) {
     const nextVotes = (item.votes || 0) + 1
-    if (!user?.uid) {
-      setItems((old) => old.map((i) => (i.id === item.id ? { ...i, votes: nextVotes } : i)))
+    try {
+      await updateWorkspaceItem(item.id, { votes: nextVotes }, user?.uid ?? null)
+      if (!user?.uid) setItems((old) => old.map((i) => (i.id === item.id ? { ...i, votes: nextVotes } : i)))
+    } catch {
+      setToast('Could not save vote. Please try again.')
     }
-    await updateWorkspaceItem(item.id, { votes: nextVotes }, user?.uid ?? null)
   }
 
   async function handleProgress(item: WorkspaceItem, progress: number) {
-    if (!user?.uid) {
-      setItems((old) => old.map((i) => (i.id === item.id ? { ...i, progress } : i)))
+    try {
+      await updateWorkspaceItem(item.id, { progress }, user?.uid ?? null)
+      if (!user?.uid) setItems((old) => old.map((i) => (i.id === item.id ? { ...i, progress } : i)))
+    } catch {
+      setToast('Could not save progress. Please try again.')
     }
-    await updateWorkspaceItem(item.id, { progress }, user?.uid ?? null)
   }
 
   async function createQuickTask(taskTitle: string) {
@@ -573,7 +653,7 @@ export function App() {
     ? items.filter((i) => (i.title + ' ' + i.kind + ' ' + i.detail).toLowerCase().includes(searchTerm))
     : []
 
-  const userName = user?.displayName || 'Guest User'
+  const userName = (profileDisplay?.uid === user?.uid ? profileDisplay?.name : null) || user?.displayName || 'Guest User'
 
   if (!authReady) {
     return (
@@ -585,6 +665,14 @@ export function App() {
         Loading TeamTracks…
       </div>
     )
+  }
+
+  if (!user && !enteredWorkspace && window.location.pathname === '/explore') {
+    return <main className="public-explore">
+      <header><a className="outline" href="/">Back to TeamTracks</a><strong>Club directory</strong></header>
+      <ExploreAndClubView userName="Visitor" onNotify={setToast} publicOnly />
+      {toast && <p role="status">{toast}</p>}
+    </main>
   }
 
   if (!user && !enteredWorkspace) {
@@ -757,90 +845,39 @@ export function App() {
     )
   }
 
+  if (isFirebaseConfigured && user && !isSuperAdmin && teamsLoadedFor !== user.uid) {
+    return <div className="loading-panel" role="status">Loading your workspaces…</div>
+  }
+  if (isFirebaseConfigured && user && !isSuperAdmin && teams.length === 0) {
+    return (
+      <main className="loading-panel" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}>
+        <section className="card" style={{ padding: 24, width: 'min(100%, 420px)' }}>
+          <h1>Your workspaces</h1>
+          {loadError ? <p role="alert">{loadError} <button className="outline" onClick={() => window.location.reload()}>Retry</button></p> : <>
+            <p className="muted">Create your first workspace to get started.</p>
+            <form onSubmit={saveTeam} style={{ display: 'grid', gap: 12 }}>
+              <input required value={teamNameDraft} onChange={(e) => setTeamNameDraft(e.target.value)} placeholder="Workspace name" />
+              <WorkspaceTemplatePicker value={templateDraft} seed={seedDraft} onChange={setTemplateDraft} onSeedChange={setSeedDraft} />
+              <button className="primary" type="submit" disabled={creatingTeam}>{creatingTeam ? 'Creating…' : 'Create workspace'}</button>
+            </form>
+          </>}
+          {toast && <p role="status">{toast}</p>}
+          <button className="outline" onClick={handleSignOut}>Sign out</button>
+        </section>
+      </main>
+    )
+  }
+
   return (
     <div className="app-shell">
+      {loadError && <div role="alert" style={{ position: 'fixed', bottom: 16, left: 16, zIndex: 1000, padding: 12, background: 'var(--panel-bg, #252b38)', border: '1px solid var(--border)', borderRadius: 10 }}>
+        {loadError} <button className="outline" onClick={() => setLoadError('')}>Dismiss</button>
+      </div>}
       {menu && <button className="scrim" aria-label="Close navigation" onClick={() => setMenu(false)} />}
 
       {/* 1. Single Clean Workspace Sidebar (Non-Discord) */}
       <aside className={'channel-sidebar ' + (menu ? 'is-open' : '')}>
-        {isSuperAdmin && user ? (
-          <div className="team-switcher-wrap">
-            <div className="team-switcher-btn" style={{ cursor: 'default' }}>
-              <div className="team-switcher-left">
-                <div className="team-dot" style={{ background: 'var(--accent)' }}>
-                  <Shield size={15} />
-                </div>
-                <div className="team-switcher-meta">
-                  <strong>TeamTracks</strong>
-                  <small>System Governance</small>
-                </div>
-              </div>
-              <span className="sync-badge live">Admin</span>
-            </div>
-          </div>
-        ) : (
-          <div className="team-switcher-wrap">
-            <button
-              type="button"
-              className="team-switcher-btn"
-              onClick={() => setShowTeamMenu((v) => !v)}
-              aria-expanded={showTeamMenu}
-            >
-              <div className="team-switcher-left">
-                <div className="team-dot" style={{ background: activeTeam.color }}>
-                  {activeTeam.initials}
-                </div>
-                <div className="team-switcher-meta">
-                  <strong>{activeTeam.name}</strong>
-                  <small>{ROLE_META[activeTeam.role].label}</small>
-                </div>
-              </div>
-              <ChevronDown size={16} />
-            </button>
-
-            {showTeamMenu && (
-              <div className="team-switcher-menu">
-                {teams.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className={'team-switcher-item ' + (t.id === activeTeam.id ? 'active' : '')}
-                    onClick={() => {
-                      setActiveTeamId(t.id)
-                      setShowTeamMenu(false)
-                      setMenu(false)
-                    }}
-                  >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span
-                        className="team-dot"
-                        style={{ background: t.color, width: 22, height: 22, fontSize: 10 }}
-                      >
-                        {t.initials}
-                      </span>
-                      <span>{t.name}</span>
-                    </span>
-                    <small className="muted">{ROLE_META[t.role].label}</small>
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="team-switcher-item"
-                  style={{ borderTop: '1px solid var(--border)', marginTop: 4, paddingTop: 8, color: 'var(--accent)' }}
-                  onClick={() => {
-                    setShowTeamMenu(false)
-                    setModal('team')
-                  }}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Plus size={15} /> Create / Join Workspace
-                  </span>
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
+        <div className="sidebar-brand"><TeamTrackLogo size={25} /><strong>TeamTracks</strong></div>
         <div className="channel-scroll">
           {!(isSuperAdmin && user) && (
             <>
@@ -857,6 +894,11 @@ export function App() {
                   </button>
                 ))}
               </nav>
+
+              {(activeTeam.mode ?? 'student') === 'student' && <button
+                className={'channel-item ' + (page === 'Club' ? 'active' : '')}
+                onClick={() => navigate('Club')}
+              ><Layers3 size={17} /><span>Club tools</span></button>}
 
               <div className="nav-label">DISCUSSIONS</div>
               <nav>
@@ -984,14 +1026,89 @@ export function App() {
             >
               <Menu size={20} />
             </button>
+            <div className="top-workspace-switcher">
+        {isSuperAdmin && user ? (
+          <div className="team-switcher-wrap">
+            <div className="team-switcher-btn" style={{ cursor: 'default' }}>
+              <div className="team-switcher-left">
+                <div className="team-dot" style={{ background: 'var(--accent)' }}>
+                  <Shield size={15} />
+                </div>
+                <div className="team-switcher-meta">
+                  <strong>TeamTracks</strong>
+                  <small>System Governance</small>
+                </div>
+              </div>
+              <span className="sync-badge live">Admin</span>
+            </div>
+          </div>
+        ) : (
+          <div className="team-switcher-wrap">
+            <button
+              type="button"
+              className="team-switcher-btn"
+              onClick={() => setShowTeamMenu((v) => !v)}
+              aria-expanded={showTeamMenu}
+            >
+              <div className="team-switcher-left">
+                <div className="team-dot" style={{ background: activeTeam.color }}>
+                  {activeTeam.initials}
+                </div>
+                <div className="team-switcher-meta">
+                  <strong>{activeTeam.name}</strong>
+                  <small>{ROLE_META[activeTeam.role].label}</small>
+                </div>
+              </div>
+              <ChevronDown size={16} />
+            </button>
+
+            {showTeamMenu && (
+              <div className="team-switcher-menu">
+                {teams.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={'team-switcher-item ' + (t.id === activeTeam.id ? 'active' : '')}
+                    onClick={() => {
+                      setActiveTeamId(t.id)
+                      setShowTeamMenu(false)
+                      setMenu(false)
+                    }}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span
+                        className="team-dot"
+                        style={{ background: t.color, width: 22, height: 22, fontSize: 10 }}
+                      >
+                        {t.initials}
+                      </span>
+                      <span>{t.name}</span>
+                    </span>
+                    <small className="muted">{ROLE_META[t.role].label}</small>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="team-switcher-item"
+                  style={{ borderTop: '1px solid var(--border)', marginTop: 4, paddingTop: 8, color: 'var(--accent)' }}
+                  onClick={() => {
+                    setShowTeamMenu(false)
+                    setModal('team')
+                  }}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Plus size={15} /> Create workspace
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+            </div>
+            <span className="topbar-divider" />
             <MessageSquare size={18} className="muted-icon" />
             <strong>{page === 'Chat' ? activeChannel : page}</strong>
-            {!(isSuperAdmin && user) && (
-              <>
-                <span className="topbar-divider" />
-                <small className="topbar-sub">{activeTeam.name}</small>
-              </>
-            )}
           </div>
           <div className="top-actions">
             {!user && (
@@ -1014,15 +1131,9 @@ export function App() {
               <span>Search</span>
               <kbd>⌘K</kbd>
             </button>
-            <button
-              className="icon-button notif-btn"
-              aria-label="Notifications"
-              title="Notifications"
-              onClick={() => setToast('All notifications are up to date')}
-            >
-              <Bell size={18} />
-              <span className="notif-dot" />
-            </button>
+            <NotificationInbox key={`${activeTeam.id}-${user?.uid ?? 'guest'}`} teamId={activeTeam.id}
+              uid={user?.uid ?? null} userName={userName} items={items} showApprovals={activeTeam.role === 'leader'}
+              onOpen={(channel, approval) => channel ? openChannel(channel) : navigate(approval ? 'Activity' : 'Tasks')} />
             <div className="top-profile-wrap">
               <button
                 type="button"
@@ -1043,6 +1154,10 @@ export function App() {
                       {isSuperAdmin && user ? 'System Admin' : user ? 'Online · Synced' : 'Guest · Local'}
                     </small>
                   </div>
+                  {user && <button type="button" className="team-switcher-item" onClick={() => {
+                    setShowProfileMenu(false)
+                    setShowProfileEditor(true)
+                  }}>Edit profile</button>}
                   <button
                     type="button"
                     className="team-switcher-item"
@@ -1108,9 +1223,9 @@ export function App() {
                   <div className="onboarding-banner animate-fade-up">
                     <div className="onboarding-header">
                       <div>
-                        <strong>Welcome to TeamTracks! Quick Start Guide</strong>
+                        <strong>Workspace setup</strong>
                         <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
-                          Everything you need to run student, startup, or research teams in one place.
+                          {Number(teams.length > 0) + Number(items.length > 0) + Number(visitedChat)} of 3 steps complete
                         </p>
                       </div>
                       <button
@@ -1126,16 +1241,19 @@ export function App() {
                     </div>
                     <div className="onboarding-steps">
                       <div className="onboarding-step">
-                        <strong>1. Create or Switch Teams</strong>
-                        <span className="muted">Use the left rail (+) to launch a Student (Free), Startup Pro, or Research Pro team.</span>
+                        <strong>{teams.length > 0 ? '✓' : '1.'} Set up a workspace</strong>
+                        <span className="muted">Choose a template for your team.</span>
+                        <button className="outline" onClick={() => setModal('team')}>Create workspace</button>
                       </div>
                       <div className="onboarding-step">
-                        <strong>2. Track Tasks &amp; Projects</strong>
-                        <span className="muted">Press ⌘K anytime or click + New task to organize milestones and workload.</span>
+                        <strong>{items.length > 0 ? '✓' : '2.'} Track work</strong>
+                        <span className="muted">Add a task or project to your workspace.</span>
+                        <button className="outline" onClick={() => openCreate('Tasks')}>Add task</button>
                       </div>
                       <div className="onboarding-step">
-                        <strong>3. Focus &amp; Collaborate</strong>
-                        <span className="muted">Use #channels for real-time chat, Focus Room for 25m sprints, and Pro Suite for Startup/Research tools.</span>
+                        <strong>{visitedChat ? '✓' : '3.'} Collaborate</strong>
+                        <span className="muted">Visit a topic room to start a discussion.</span>
+                        <button className="outline" onClick={() => openChannel('general')}>Open general room</button>
                       </div>
                     </div>
                   </div>
@@ -1238,7 +1356,7 @@ export function App() {
                 </div>
                 <div className="lower-grid">
                   <FocusRoomWidget />
-                  <MeetingNotesWidget onCreateTask={createQuickTask} />
+                  <MeetingNotesWidget key={activeTeam.id} teamId={activeTeam.id} uid={user?.uid ?? null} onNotify={setToast} onCreateTask={createQuickTask} />
                   <WorkloadWidget items={items} />
                   <DigestWidget items={items} />
                 </div>
@@ -1304,6 +1422,11 @@ export function App() {
               </ErrorBoundary>
             ) : page === 'ProSuite' ? (
               <ProModeView team={activeTeam} uid={user?.uid ?? null} onToast={setToast} />
+            ) : page === 'Club' ? (
+              <><div className="page-heading"><div><div className="eyebrow"><span /> CLUB WORKSPACE</div>
+                <h1>Club tools</h1><p>Manage events, budgets, recruitment and attendance.</p></div></div>
+                <ClubWorkspace key={activeTeam.id} teamId={activeTeam.id} uid={user?.uid ?? null} notify={setToast} />
+              </>
             ) : page === 'Explore' ? (
               <ExploreAndClubView userName={userName} onNotify={setToast} />
             ) : (
@@ -1605,19 +1728,9 @@ export function App() {
                     placeholder="e.g. Robotics Club"
                   />
                 </label>
-                <label>
-                  Workspace Mode
-                  <select
-                    value={teamModeDraft}
-                    onChange={(e) => setTeamModeDraft(e.target.value as TeamMode)}
-                  >
-                    <option value="student">Student / Club (Free Forever)</option>
-                    <option value="startup">Startup Operations (Pro)</option>
-                    <option value="research">Professional Research Lab (Pro)</option>
-                  </select>
-                </label>
-                <button className="primary" type="submit">
-                  <Plus size={17} /> Create team
+                <WorkspaceTemplatePicker value={templateDraft} seed={seedDraft} onChange={setTemplateDraft} onSeedChange={setSeedDraft} />
+                <button className="primary" type="submit" disabled={creatingTeam}>
+                  <Plus size={17} /> {creatingTeam ? 'Creating…' : 'Create team'}
                 </button>
               </form>
             ) : (
@@ -1650,15 +1763,20 @@ export function App() {
           notify={setToast}
         />
       )}
+      {showProfileEditor && user && <ProfileEditor uid={user.uid} email={user.email ?? ''} name={userName}
+        onClose={() => setShowProfileEditor(false)} onSaved={(profile) => {
+          setProfileDisplay({ uid: profile.uid, name: profile.name })
+          setToast('Profile saved')
+        }} />}
       <SupportReportModal
         open={showSupportModal}
         onClose={() => setShowSupportModal(false)}
         reporterName={user?.displayName || 'Guest'}
         reporterEmail={user?.email || 'guest@teamtracks.app'}
         activeTeamName={activeTeam?.name}
-        onSubmit={(payload) => {
+        onSubmit={async (payload) => {
           const ticket = {
-            id: `rep-${Date.now().toString().slice(-5)}`,
+            id: `rep-${crypto.randomUUID()}`,
             ...payload,
             reporterName: user?.displayName || 'Guest',
             reporterEmail: user?.email || 'guest@teamtracks.app',
@@ -1676,7 +1794,11 @@ export function App() {
             `${ticket.category} (${ticket.id})`,
             ticket.description
           )
-          updateSuperAdminState(next)
+          if (isFirebaseConfigured) {
+            await submitSupportReport(ticket, next.auditLogs[0])
+          } else if (!await updateSuperAdminState(next)) {
+            throw new Error('Could not submit report')
+          }
           setToast('Report / Support ticket submitted to System Admin.')
         }}
       />
@@ -1687,7 +1809,9 @@ export function App() {
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary>
-      <App />
+      <Suspense fallback={<div className="loading-panel" role="status">Loading TeamTracks…</div>}>
+        <App />
+      </Suspense>
     </ErrorBoundary>
   </React.StrictMode>
 )

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
@@ -75,6 +75,10 @@ const AVAILABLE_CLUB_BADGES = [
   '🌟 500+ Members',
 ]
 
+function createPromoCode() {
+  return { code: `HACK-${Math.floor(1000 + Math.random() * 9000)}`, id: `p-${Date.now()}` }
+}
+
 export function SuperAdminPanel({
   adminEmail,
   teams,
@@ -106,17 +110,23 @@ export function SuperAdminPanel({
   const [clubSearch, setClubSearch] = useState('')
   const [search, setSearch] = useState('')
   const [inspectTeamId, setInspectTeamId] = useState<string | null>(null)
-  const [announcementDraft, setAnnouncementDraft] = useState(state.announcement.message)
-  const [announcementType, setAnnouncementType] = useState<'info' | 'warning' | 'maintenance'>(
-    state.announcement.type
-  )
+  const [announcementEdit, setAnnouncementEdit] = useState<{
+    source: SuperAdminState['announcement']
+    message: string
+    type: 'info' | 'warning' | 'maintenance'
+  } | null>(null)
+  const currentEdit = announcementEdit?.source.message === state.announcement.message &&
+    announcementEdit.source.type === state.announcement.type ? announcementEdit : null
+  const announcementDraft = currentEdit?.message ?? state.announcement.message
+  const announcementType = currentEdit?.type ?? state.announcement.type
+  const setAnnouncementDraft = (message: string) => setAnnouncementEdit({
+    source: state.announcement, message, type: announcementType,
+  })
+  const setAnnouncementType = (type: 'info' | 'warning' | 'maintenance') => setAnnouncementEdit({
+    source: state.announcement, message: announcementDraft, type,
+  })
   const [newAllowDomain, setNewAllowDomain] = useState('')
   const [newBlockDomain, setNewBlockDomain] = useState('')
-
-  useEffect(() => {
-    setAnnouncementDraft(state.announcement.message)
-    setAnnouncementType(state.announcement.type)
-  }, [state.announcement.message, state.announcement.type])
 
   const actor = adminEmail || 'System Admin'
 
@@ -638,12 +648,12 @@ export function SuperAdminPanel({
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
               <button
                 onClick={() => {
-                  const code = `HACK-${Math.floor(1000 + Math.random() * 9000)}`
+                  const { code, id } = createPromoCode()
                   const next = appendAuditLog(state, actor, 'PROMO_CODE_CREATED', code, '100% Pro Trial Hackathon Coupon')
                   onUpdateState({
                     ...next,
                     promoCodes: [
-                      { id: `p-${Date.now()}`, code, discountPercent: 100, maxUses: 50, usedCount: 0, expiresAt: '2027-03-01', active: true },
+                      { id, code, discountPercent: 100, maxUses: 50, usedCount: 0, expiresAt: '2027-03-01', active: true },
                       ...(state.promoCodes ?? []),
                     ],
                   })
