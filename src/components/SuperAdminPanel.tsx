@@ -1056,10 +1056,10 @@ export function SuperAdminPanel({
               <div key={lt.id} style={{ padding: 14, borderRadius: 12, border: '1px solid rgba(255,255,255,0.08)', display: 'grid', gap: 6 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong>{lt.name}</strong>
-                  <span className="pill">{lt.mode} • {lt.members.length} members</span>
+                  <span className="pill">{lt.mode} | {lt.members.length} members</span>
                 </div>
                 <div className="muted" style={{ fontSize: 12.5 }}>
-                  <strong>Leader:</strong> {leaders.length ? leaders.map(fmtUser).join(', ') : '—'}
+                  <strong>Leader:</strong> {leaders.length ? leaders.map(fmtUser).join(', ') : '|'}
                 </div>
                 {coLeaders.length > 0 && (
                   <div className="muted" style={{ fontSize: 12.5 }}>
@@ -1191,7 +1191,7 @@ export function SuperAdminPanel({
             <div key={lu.uid} className="sa-user-row" style={{ position: 'relative', padding: 12, borderRadius: 10, border: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <div>
                 <strong>{lu.name}</strong> {lu.username && <span className="pill">@{lu.username}</span>}
-                <div className="muted" style={{ fontSize: 12 }}>{lu.email} {lu.university ? '• ' + lu.university : ''} • UID: {lu.uid}</div>
+                <div className="muted" style={{ fontSize: 12 }}>{lu.email} {lu.university ? '| ' + lu.university : ''} | UID: {lu.uid}</div>
               </div>
               <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                   <button
