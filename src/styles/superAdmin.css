@@ -257,6 +257,13 @@
   gap: 12px;
 }
 
+.sa-list > div {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+}
+
 .sa-item {
   display: flex;
   flex-wrap: wrap;
@@ -467,8 +474,8 @@ html[data-theme='soft-ice'] {
   max-width: 100%;
 }
 
-.app-shell .sa-input.with-icon {
-  padding-left: 34px;
+.app-shell input.sa-input.with-icon {
+  padding-left: 34px !important;
 }
 
 .app-shell input::placeholder,
