@@ -742,7 +742,9 @@ export function SuperAdminPanel({
               <div className="sa-card-label" style={{ marginBottom: 10 }}>
                 Storage & API Quota Monitor (Metadata Only)
               </div>
-              {teams.map((t) => (
+              {(liveTeams.length > 0 ? liveTeams : teams).length === 0 ? (
+                <div style={{ fontSize: 12, color: 'var(--muted, #94a3b8)', padding: '12px 0' }}>No active workspaces to monitor yet.</div>
+              ) : (liveTeams.length > 0 ? liveTeams : teams).map((t) => (
                 <div key={t.id} style={{ marginBottom: 10 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
                     <span>{t.name}</span>
