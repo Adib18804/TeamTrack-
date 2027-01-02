@@ -987,26 +987,7 @@ export function App() {
     )
   }
 
-  if (isFirebaseConfigured && user && !isSuperAdmin && !user.emailVerified && user.providerData.some((p) => p.providerId === 'password')) {
-    return (
-      <div className="app-shell" style={{ display: 'grid', placeItems: 'center', minHeight: '100vh', padding: 24 }}>
-        <div className="card" style={{ width: 'min(100%, 440px)', padding: 28, display: 'grid', gap: 14, textAlign: 'center' }}>
-          <h2 style={{ margin: 0 }}>Verify Your Email</h2>
-          <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-            We sent a verification link to <strong>{user.email}</strong>. Please verify your email to continue.
-          </p>
-          <button className="primary" type="button" onClick={async () => { await user.reload(); if (auth?.currentUser?.emailVerified) { window.location.reload() } else { setToast('Email not verified yet. Check your inbox or spam.') } }}>
-            I&apos;ve Verified - Continue
-          </button>
-          <button className="outline" type="button" onClick={async () => { try { await sendEmailVerification(user); setToast('Verification email resent!') } catch { setToast('Please wait a moment before resending.') } }}>
-            Resend Verification Email
-          </button>
-          <button className="outline" type="button" onClick={handleSignOut}>Sign out</button>
-          {toast && <p role="status" style={{ margin: 0, fontSize: 13, color: '#93c5fd' }}>{toast}</p>}
-        </div>
-      </div>
-    )
-  }  if (isFirebaseConfigured && user && !isSuperAdmin && teamsLoadedFor !== user.uid) {
+  if (isFirebaseConfigured && user && !isSuperAdmin && teamsLoadedFor !== user.uid) {
     return <div className="loading-panel" role="status">Loading your workspaces…</div>
   }
   return (
