@@ -1074,7 +1074,7 @@ export function SuperAdminPanel({
           })}
         </section>
       )}
-      {tab === 'teams' && (
+      {tab === 'teams' && liveTeams.length === 0 && (
         <div className="sa-list-panel">
           {filteredTeams.map((team) => {
             const meta = getTeamMeta(state, team.id, team.mode)
@@ -1161,17 +1161,24 @@ export function SuperAdminPanel({
         <section className="card" style={{ padding: 18, marginBottom: 16, display: 'grid', gap: 10 }}>
           <h3 style={{ margin: 0 }}>Live Registered Users ({liveUsers.length})</h3>
           {liveUsers.map((lu) => (
-            <div key={lu.uid} title={`${lu.name} • ${lu.email} • @${lu.username || 'no-username'}`} style={{ padding: 12, borderRadius: 10, border: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <div key={lu.uid} className="sa-user-row" style={{ position: 'relative', padding: 12, borderRadius: 10, border: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <div>
                 <strong>{lu.name}</strong> {lu.username && <span className="pill">@{lu.username}</span>}
                 <div className="muted" style={{ fontSize: 12 }}>{lu.email} {lu.university ? '• ' + lu.university : ''} • UID: {lu.uid}</div>
               </div>
               <span className="pill">Active</span>
+                <div className="sa-hover-card" role="tooltip">
+                  <strong>{lu.name}</strong>
+                  <span>@{lu.username || 'no-username'}</span>
+                  <span>{lu.email || 'No email'}</span>
+                  <span>{lu.university || 'No university'}</span>
+                  <span style={{ fontSize: 11, opacity: 0.7 }}>UID: {lu.uid}</span>
+                </div>
             </div>
           ))}
         </section>
       )}
-      {tab === 'users' && (
+      {tab === 'users' && liveUsers.length === 0 && (
         <div className="sa-list-panel">
           {filteredUsers.map((u) => (
             <div key={u.id} className="sa-list-row">
