@@ -265,6 +265,7 @@ export function App() {
 
   useEffect(() => {
     const unsub = subscribeTeams(user?.uid ?? null, (next) => {
+      setLoadError('')
       setTeams(next)
       setTeamsLoadedFor(user?.uid ?? null)
       if (!next.some((t) => t.id === activeTeamId) && next[0]) {
@@ -851,7 +852,7 @@ export function App() {
   if (isFirebaseConfigured && user && !isSuperAdmin && teams.length === 0) {
     return (
       <div className="app-shell" style={{ gridTemplateColumns: '1fr', gridTemplateRows: '56px 1fr' }}>
-        <header className="topbar" style={{ gridColumn: '1 / -1', justifyContent: 'space-between' }}>
+        <header className="topbar" style={{ gridColumn: '1 / -1', width: '100%', justifyContent: 'space-between', padding: '0 24px', boxSizing: 'border-box' }}>
           <div className="top-title">
             <TeamTrackLogo size={25} />
             <strong>TeamTracks</strong>
@@ -874,7 +875,7 @@ export function App() {
               )}
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
-              <section className="card" style={{ padding: 24, display: 'grid', gap: 14, alignContent: 'start' }}>
+              <section className="card" style={{ padding: 24, display: 'grid', gap: 14, alignContent: 'start', background: 'var(--panel-bg, #0d1117)', border: '1px solid var(--border, rgba(255,255,255,0.12))', borderRadius: 14 }}>
                 <div>
                   <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>Create Workspace</h2>
                   <p className="muted" style={{ margin: 0, fontSize: 13 }}>Start a new team or club workspace. You will be the Team Leader.</p>
@@ -885,7 +886,7 @@ export function App() {
                   <button className="primary" type="submit" disabled={creatingTeam}>{creatingTeam ? 'Creating…' : 'Create workspace'}</button>
                 </form>
               </section>
-              <section className="card" style={{ padding: 24, display: 'grid', gap: 14, alignContent: 'start' }}>
+              <section className="card" style={{ padding: 24, display: 'grid', gap: 14, alignContent: 'start', background: 'var(--panel-bg, #0d1117)', border: '1px solid var(--border, rgba(255,255,255,0.12))', borderRadius: 14 }}>
                 <div>
                   <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>Join Workspace</h2>
                   <p className="muted" style={{ margin: 0, fontSize: 13 }}>Paste an invite link or team code from your Team Leader to request access.</p>

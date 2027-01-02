@@ -615,3 +615,18 @@
     -webkit-overflow-scrolling: touch;
   }
 }
+
+.app-shell .card label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.9rem;
+  color: #cbd5e1;
+}
+
+.app-shell .card label.checkbox-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
