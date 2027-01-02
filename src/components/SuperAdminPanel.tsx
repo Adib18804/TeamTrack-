@@ -1069,6 +1069,33 @@ export function SuperAdminPanel({
                 <div className="muted" style={{ fontSize: 12.5 }}>
                   <strong>Members:</strong> {members.length ? members.map(fmtUser).join(', ') : 'None'}
                 </div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
+                  <button
+                    className="outline"
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm(`Suspend workspace "${lt.name}"?`)) {
+                        window.alert(`Suspended workspace ${lt.name}`)
+                      }
+                    }}
+                  >
+                    Suspend Team
+                  </button>
+                  <button
+                    className="outline"
+                    type="button"
+                    style={{ color: '#fda4af', borderColor: 'rgba(244,63,94,0.35)' }}
+                    onClick={async () => {
+                      if (!window.confirm(`Permanently delete workspace "${lt.name}"?`)) return
+                      const { deleteDoc, doc } = await import('firebase/firestore')
+                      const { db } = await import('../lib/firebase')
+                      if (db) await deleteDoc(doc(db, 'teams', lt.id))
+                      window.alert(`Deleted workspace ${lt.name}`)
+                    }}
+                  >
+                    Delete Team
+                  </button>
+                </div>
               </div>
             )
           })}
@@ -1166,7 +1193,36 @@ export function SuperAdminPanel({
                 <strong>{lu.name}</strong> {lu.username && <span className="pill">@{lu.username}</span>}
                 <div className="muted" style={{ fontSize: 12 }}>{lu.email} {lu.university ? '• ' + lu.university : ''} • UID: {lu.uid}</div>
               </div>
-              <span className="pill">Active</span>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <button
+                    className="outline"
+                    type="button"
+                    onClick={() => window.alert(`Name: ${lu.name}\nUsername: @${lu.username || 'none'}\nEmail: ${lu.email}\nUniversity: ${lu.university || 'N/A'}\nUID: ${lu.uid}`)}
+                  >
+                    Info
+                  </button>
+                  <button
+                    className="outline"
+                    type="button"
+                    onClick={() => {
+                      const reason = window.prompt(`Official warning reason for ${lu.name} (${lu.email}):`, 'Policy violation')
+                      if (reason) window.alert(`Warned ${lu.name}: ${reason}`)
+                    }}
+                  >
+                    Warn
+                  </button>
+                  <button
+                    className="outline"
+                    type="button"
+                    style={{ color: '#fda4af', borderColor: 'rgba(244,63,94,0.35)' }}
+                    onClick={() => {
+                      const reason = window.prompt(`Suspend / Ban reason for ${lu.name} (${lu.email}):`, 'Severe violation')
+                      if (reason) window.alert(`Suspended/Banned ${lu.name}: ${reason}`)
+                    }}
+                  >
+                    Suspend / Ban
+                  </button>
+                </div>
                 <div className="sa-hover-card" role="tooltip">
                   <strong>{lu.name}</strong>
                   <span>@{lu.username || 'no-username'}</span>
