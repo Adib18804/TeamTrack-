@@ -113,6 +113,23 @@ service cloud.firestore {
       );
     }
 
+    // 1-on-1 Direct Messages between friends
+    match /directMessages/{dmId} {
+      allow create: if signedIn() &&
+        request.resource.data.fromUserId == request.auth.uid &&
+        validText(request.resource.data.text, 2000);
+      allow read: if signedIn() && (
+        resource.data.fromUserId == request.auth.uid ||
+        resource.data.toUserId == request.auth.uid
+      );
+    }
+
+    // Production Error Monitoring
+    match /clientErrors/{errId} {
+      allow create: if signedIn();
+      allow read: if isSystemAdmin();
+    }
+
     function isSystemAdmin() {
       return signedIn() && request.auth.token.email == 'maabtahi818@gmail.com';
     }

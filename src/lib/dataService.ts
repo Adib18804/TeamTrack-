@@ -951,3 +951,70 @@ export function subscribeMyFriends(uid: string, onData: (friends: FriendRecord[]
   })
   return () => { cancelled = true; if (unsub1) unsub1(); if (unsub2) unsub2() }
 }
+
+export type DirectMessage = {
+  id: string
+  fromUserId: string
+  toUserId: string
+  text: string
+  createdAtMs: number
+}
+
+export function dmThreadId(uid1: string, uid2: string): string {
+  return [uid1, uid2].sort().join('_')
+}
+
+export async function sendDirectMessage(fromUserId: string, toUserId: string, text: string): Promise<void> {
+  if (!db) throw new Error('Firebase is not configured.')
+  const clean = text.trim()
+  if (!clean) return
+  const { addDoc, collection, serverTimestamp } = await import('firebase/firestore')
+  await addDoc(collection(db, 'directMessages'), {
+    threadId: dmThreadId(fromUserId, toUserId),
+    fromUserId,
+    toUserId,
+    text: clean.slice(0, 2000),
+    createdAt: serverTimestamp(),
+  })
+}
+
+export function subscribeDirectMessages(uid1: string, uid2: string, onData: (msgs: DirectMessage[]) => void): () => void {
+  if (!db || !uid1 || !uid2) { onData([]); return () => {} }
+  let unsub: (() => void) | null = null
+  let cancelled = false
+  import('firebase/firestore').then(({ collection, onSnapshot, query, where }) => {
+    if (cancelled || !db) return
+    const q = query(collection(db, 'directMessages'), where('threadId', '==', dmThreadId(uid1, uid2)))
+    unsub = onSnapshot(q, (snap) => {
+      const list = snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>
+        const ts = data.createdAt as { toMillis?: () => number } | undefined
+        return {
+          id: d.id,
+          fromUserId: String(data.fromUserId || ''),
+          toUserId: String(data.toUserId || ''),
+          text: String(data.text || ''),
+          createdAtMs: ts?.toMillis ? ts.toMillis() : 0,
+        }
+      })
+      list.sort((a, b) => a.createdAtMs - b.createdAtMs)
+      onData(list)
+    }, () => onData([]))
+  })
+  return () => { cancelled = true; if (unsub) unsub() }
+}
+
+export async function logClientError(message: string, source = 'app'): Promise<void> {
+  if (!db) return
+  try {
+    const { addDoc, collection, serverTimestamp } = await import('firebase/firestore')
+    await addDoc(collection(db, 'clientErrors'), {
+      message: message.slice(0, 500),
+      source,
+      url: typeof window !== 'undefined' ? window.location.href : '',
+      createdAt: serverTimestamp(),
+    })
+  } catch {
+    // ignore logging failures
+  }
+}

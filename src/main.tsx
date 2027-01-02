@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { AdminTab } from './components/SuperAdminPanel'
-import { submitJoinRequest, subscribeTeamJoinRequests, respondToJoinRequest, claimUsername, sendTeamInviteByUsername, subscribeMyTeamInvites, respondToTeamInvite, sendFriendRequestByUsername, subscribeMyFriendRequests, respondToFriendRequest, type JoinRequest, type TeamInvite, subscribeMyFriends, type FriendRequest, type FriendRecord } from './lib/dataService'
+import { submitJoinRequest, subscribeTeamJoinRequests, respondToJoinRequest, claimUsername, sendTeamInviteByUsername, subscribeMyTeamInvites, respondToTeamInvite, sendFriendRequestByUsername, subscribeMyFriendRequests, respondToFriendRequest, type JoinRequest, type TeamInvite, subscribeMyFriends, type FriendRequest, sendDirectMessage, subscribeDirectMessages, logClientError, type DirectMessage, type FriendRecord } from './lib/dataService'
 import { SupportReportModal } from './components/SupportReportModal'
 import {
   appendAuditLog,
@@ -14,6 +14,7 @@ import {
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -196,6 +197,10 @@ export function App() {
   const [friendUsernameDraft, setFriendUsernameDraft] = useState('')
   const [showInviteModal, setShowInviteModal] = useState(false)
   const [showProfileModal, setShowProfileModal] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const [activeDmFriend, setActiveDmFriend] = useState<FriendRecord | null>(null)
+  const [dmMessages, setDmMessages] = useState<DirectMessage[]>([])
+  const [dmDraft, setDmDraft] = useState('')
   const [loadError, setLoadError] = useState('')
   const [menu, setMenu] = useState(false)
   const [showMembers, setShowMembers] = useState(false)
@@ -246,6 +251,8 @@ export function App() {
   )
   useEffect(() => { if (!isFirebaseConfigured || !user || isSuperAdmin || !activeTeam?.id || (activeTeam.role !== 'leader' && activeTeam.role !== 'co-leader')) { setJoinRequests([]); return } return subscribeTeamJoinRequests(activeTeam.id, setJoinRequests) }, [user?.uid, isSuperAdmin, activeTeam?.id, activeTeam?.role])
   useEffect(() => { if (!isFirebaseConfigured || !user || isSuperAdmin) { setTeamInvites([]); setFriendRequests([]); return } const u1 = subscribeMyTeamInvites(user.uid, setTeamInvites); const u2 = subscribeMyFriendRequests(user.uid, setFriendRequests); const u3 = subscribeMyFriends(user.uid, setFriends); return () => { u1(); u2(); u3() } }, [user?.uid, isSuperAdmin])
+  useEffect(() => { if (!isFirebaseConfigured || !user || !activeDmFriend?.uid) { setDmMessages([]); return } return subscribeDirectMessages(user.uid, activeDmFriend.uid, setDmMessages) }, [user?.uid, activeDmFriend?.uid])
+  useEffect(() => { const onErr = (e: ErrorEvent) => logClientError(e.message || 'Window error', 'window.onerror'); window.addEventListener('error', onErr); return () => window.removeEventListener('error', onErr) }, [user?.uid, isSuperAdmin])
 
   useEffect(() => {
     localStorage.setItem('teamtracks-entered-workspace', String(enteredWorkspace))
@@ -775,8 +782,34 @@ export function App() {
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 12 }}>
                 <strong style={{ fontSize: 13 }}>Friends ({friends.length}):</strong>
                 {friends.map((f) => (
-                  <span key={f.uid} className="pill">{f.name}{f.username ? ' (@' + f.username + ')' : ''}</span>
+                  <button key={f.uid} type="button" className="pill" onClick={() => setActiveDmFriend(f)} style={{ cursor: 'pointer' }}>?? {f.name}{f.username ? ' (@' + f.username + ')' : ''}</button>
                 ))}
+              </div>
+            )}            {activeDmFriend && (
+              <div style={{ display: 'grid', gap: 8, borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong style={{ fontSize: 13 }}>Chat with {activeDmFriend!.name}</strong>
+                  <button className="outline" type="button" onClick={() => setActiveDmFriend(null)} style={{ padding: '2px 8px', fontSize: 11 }}>Close</button>
+                </div>
+                <div style={{ maxHeight: 160, overflowY: 'auto', display: 'grid', gap: 6, padding: 8, background: 'rgba(0,0,0,0.25)', borderRadius: 10 }}>
+                  {dmMessages.length === 0 ? <span className="muted" style={{ fontSize: 12 }}>No messages yet. Say hi!</span> : dmMessages.map((m) => (
+                    <div key={m.id} style={{ justifySelf: m.fromUserId === user!.uid ? 'end' : 'start', background: m.fromUserId === user!.uid ? '#1d4ed8' : 'rgba(255,255,255,0.08)', padding: '6px 10px', borderRadius: 10, fontSize: 12.5, maxWidth: '80%' }}>
+                      {m.text}
+                    </div>
+                  ))}
+                </div>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault()
+                    if (!dmDraft.trim() || !user) return
+                    await sendDirectMessage(user.uid, activeDmFriend!.uid, dmDraft)
+                    setDmDraft('')
+                  }}
+                  style={{ display: 'flex', gap: 6 }}
+                >
+                  <input value={dmDraft} onChange={(e) => setDmDraft(e.target.value)} placeholder="Type a message..." style={{ flex: 1 }} />
+                  <button className="primary" type="submit">Send</button>
+                </form>
               </div>
             )}
           </div>
@@ -927,7 +960,7 @@ export function App() {
                   <label>
                     Password
                     <input
-                      type="password"
+                      type={showPassword ? 'text' : 'password'}
                       required
                       minLength={6}
                       value={authPassword}
@@ -954,7 +987,26 @@ export function App() {
     )
   }
 
-  if (isFirebaseConfigured && user && !isSuperAdmin && teamsLoadedFor !== user.uid) {
+  if (isFirebaseConfigured && user && !isSuperAdmin && !user.emailVerified && user.providerData.some((p) => p.providerId === 'password')) {
+    return (
+      <div className="app-shell" style={{ display: 'grid', placeItems: 'center', minHeight: '100vh', padding: 24 }}>
+        <div className="card" style={{ width: 'min(100%, 440px)', padding: 28, display: 'grid', gap: 14, textAlign: 'center' }}>
+          <h2 style={{ margin: 0 }}>Verify Your Email</h2>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+            We sent a verification link to <strong>{user.email}</strong>. Please verify your email to continue.
+          </p>
+          <button className="primary" type="button" onClick={async () => { await user.reload(); if (auth?.currentUser?.emailVerified) { window.location.reload() } else { setToast('Email not verified yet. Check your inbox or spam.') } }}>
+            I&apos;ve Verified — Continue
+          </button>
+          <button className="outline" type="button" onClick={async () => { try { await sendEmailVerification(user); setToast('Verification email resent!') } catch { setToast('Please wait a moment before resending.') } }}>
+            Resend Verification Email
+          </button>
+          <button className="outline" type="button" onClick={handleSignOut}>Sign out</button>
+          {toast && <p role="status" style={{ margin: 0, fontSize: 13, color: '#93c5fd' }}>{toast}</p>}
+        </div>
+      </div>
+    )
+  }  if (isFirebaseConfigured && user && !isSuperAdmin && teamsLoadedFor !== user.uid) {
     return <div className="loading-panel" role="status">Loading your workspacesâ€¦</div>
   }
   return (
@@ -1748,8 +1800,34 @@ export function App() {
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 12 }}>
                 <strong style={{ fontSize: 13 }}>Friends ({friends.length}):</strong>
                 {friends.map((f) => (
-                  <span key={f.uid} className="pill">{f.name}{f.username ? ' (@' + f.username + ')' : ''}</span>
+                  <button key={f.uid} type="button" className="pill" onClick={() => setActiveDmFriend(f)} style={{ cursor: 'pointer' }}>?? {f.name}{f.username ? ' (@' + f.username + ')' : ''}</button>
                 ))}
+              </div>
+            )}            {activeDmFriend && (
+              <div style={{ display: 'grid', gap: 8, borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong style={{ fontSize: 13 }}>Chat with {activeDmFriend!.name}</strong>
+                  <button className="outline" type="button" onClick={() => setActiveDmFriend(null)} style={{ padding: '2px 8px', fontSize: 11 }}>Close</button>
+                </div>
+                <div style={{ maxHeight: 160, overflowY: 'auto', display: 'grid', gap: 6, padding: 8, background: 'rgba(0,0,0,0.25)', borderRadius: 10 }}>
+                  {dmMessages.length === 0 ? <span className="muted" style={{ fontSize: 12 }}>No messages yet. Say hi!</span> : dmMessages.map((m) => (
+                    <div key={m.id} style={{ justifySelf: m.fromUserId === user!.uid ? 'end' : 'start', background: m.fromUserId === user!.uid ? '#1d4ed8' : 'rgba(255,255,255,0.08)', padding: '6px 10px', borderRadius: 10, fontSize: 12.5, maxWidth: '80%' }}>
+                      {m.text}
+                    </div>
+                  ))}
+                </div>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault()
+                    if (!dmDraft.trim() || !user) return
+                    await sendDirectMessage(user.uid, activeDmFriend!.uid, dmDraft)
+                    setDmDraft('')
+                  }}
+                  style={{ display: 'flex', gap: 6 }}
+                >
+                  <input value={dmDraft} onChange={(e) => setDmDraft(e.target.value)} placeholder="Type a message..." style={{ flex: 1 }} />
+                  <button className="primary" type="submit">Send</button>
+                </form>
               </div>
             )}
           </div>
@@ -1930,7 +2008,7 @@ export function App() {
                   <label>
                     Password
                     <input
-                      type="password"
+                      type={showPassword ? 'text' : 'password'}
                       required
                       minLength={6}
                       value={authPassword}
