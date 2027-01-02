@@ -94,7 +94,6 @@ export function LandingPage({ onSignIn, onRegister, onEnterDemo, logo }: Landing
           <strong>TeamTracks</strong>
         </div>
         <div className="landing-nav-actions">
-          <a className="outline" href="/explore">Explore clubs</a>
           <button type="button" className="outline" onClick={onSignIn}>
             Sign In
           </button>
