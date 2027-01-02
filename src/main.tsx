@@ -25,18 +25,21 @@ import {
   AlertCircle,
   ArrowDownLeft,
   ArrowRight,
+  Bell,
   BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
   Circle,
   ClipboardList,
+  Compass,
   Download,
   FileText,
   FolderKanban,
   GraduationCap,
-  Hash,
   Layers3,
   LayoutDashboard,
+  Lock,
   LogIn,
   LogOut,
   Menu,
@@ -45,14 +48,17 @@ import {
   Plus,
   Search,
   Shield,
+  Sparkles,
   Sun,
   Trash2,
+  User as UserIcon,
   Users,
   X,
 } from 'lucide-react'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { LandingPage } from './components/LandingPage'
 import { ProModeView } from './components/ProModeView'
+import { ExploreAndClubView } from './components/ExploreAndClubView'
 import { DecisionsLogCard, LeaderApprovalQueue, TaskThreadModal } from './components/CollaborationHub'
 import { hasPermission, ROLE_META } from './lib/rbac'
 import {
@@ -92,6 +98,7 @@ const workspaceNav: { label: Page; slug: string; icon: React.ComponentType<{ siz
   { label: 'Resources', slug: 'Resources', icon: FileText },
   { label: 'ProSuite', slug: 'Pro Suite', icon: Layers3 },
   { label: 'Activity', slug: 'Activity', icon: Activity },
+  { label: 'Explore', slug: 'Explore Clubs', icon: Compass },
 ]
 
 function TeamTrackLogo({ size = 24 }: { size?: number }) {
@@ -118,6 +125,8 @@ export function App() {
   const [activeChannel, setActiveChannel] = useState<string>('general')
   const [items, setItems] = useState<WorkspaceItem[]>([])
   const [modal, setModal] = useState<'create' | 'search' | 'team' | 'auth' | null>(null)
+  const [showTeamMenu, setShowTeamMenu] = useState(false)
+  const [showProfileMenu, setShowProfileMenu] = useState(false)
   const [authMode, setAuthMode] = useState<'signin' | 'register'>('signin')
   const [authName, setAuthName] = useState('')
   const [authEmail, setAuthEmail] = useState('')
@@ -728,52 +737,85 @@ export function App() {
     <div className="app-shell">
       {menu && <button className="scrim" aria-label="Close navigation" onClick={() => setMenu(false)} />}
 
-      {/* 1. Far-left Workspace Switcher Rail */}
-      <aside className={'workspace-rail ' + (menu ? 'is-open' : '')} aria-label="Teams">
-        <button
-          className="workspace-tile workspace-tile-brand"
-          title="TeamTrack Home"
-          onClick={() => navigate('Dashboard')}
-        >
-          <TeamTrackLogo size={20} />
-        </button>
-        <div className="rail-divider" />
-        {teams.map((t) => (
-          <button
-            key={t.id}
-            className={'workspace-tile ' + (t.id === activeTeam.id ? 'active' : '')}
-            style={{ ['--team-color' as string]: t.color }}
-            title={t.name}
-            onClick={() => {
-              setActiveTeamId(t.id)
-              setMenu(false)
-            }}
-          >
-            <span>{t.initials}</span>
-          </button>
-        ))}
-        <button
-          className="workspace-tile"
-          title="Create a team"
-          onClick={() => setModal('team')}
-        >
-          <Plus size={18} />
-        </button>
-      </aside>
-
-      {/* 2. Channel & Workspace Sidebar */}
+      {/* 1. Single Clean Workspace Sidebar (Non-Discord) */}
       <aside className={'channel-sidebar ' + (menu ? 'is-open' : '')}>
-        <div className="team-header">
-          <div>
-            <strong>{activeTeam.name}</strong>
-            <small className="role-tag">
-              <Shield size={11} /> {ROLE_META[activeTeam.role].label}
-            </small>
+        {isSuperAdmin && user ? (
+          <div className="team-switcher-wrap">
+            <div className="team-switcher-btn" style={{ cursor: 'default' }}>
+              <div className="team-switcher-left">
+                <div className="team-dot" style={{ background: 'var(--accent)' }}>
+                  <Shield size={15} />
+                </div>
+                <div className="team-switcher-meta">
+                  <strong>TeamTracks</strong>
+                  <small>System Governance</small>
+                </div>
+              </div>
+              <span className="sync-badge live">Admin</span>
+            </div>
           </div>
-          <span className={'sync-badge ' + (user && isFirebaseConfigured ? 'live' : '')}>
-            {user && isFirebaseConfigured ? 'Live' : 'Local'}
-          </span>
-        </div>
+        ) : (
+          <div className="team-switcher-wrap">
+            <button
+              type="button"
+              className="team-switcher-btn"
+              onClick={() => setShowTeamMenu((v) => !v)}
+              aria-expanded={showTeamMenu}
+            >
+              <div className="team-switcher-left">
+                <div className="team-dot" style={{ background: activeTeam.color }}>
+                  {activeTeam.initials}
+                </div>
+                <div className="team-switcher-meta">
+                  <strong>{activeTeam.name}</strong>
+                  <small>{ROLE_META[activeTeam.role].label}</small>
+                </div>
+              </div>
+              <ChevronDown size={16} />
+            </button>
+
+            {showTeamMenu && (
+              <div className="team-switcher-menu">
+                {teams.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={'team-switcher-item ' + (t.id === activeTeam.id ? 'active' : '')}
+                    onClick={() => {
+                      setActiveTeamId(t.id)
+                      setShowTeamMenu(false)
+                      setMenu(false)
+                    }}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span
+                        className="team-dot"
+                        style={{ background: t.color, width: 22, height: 22, fontSize: 10 }}
+                      >
+                        {t.initials}
+                      </span>
+                      <span>{t.name}</span>
+                    </span>
+                    <small className="muted">{ROLE_META[t.role].label}</small>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="team-switcher-item"
+                  style={{ borderTop: '1px solid var(--border)', marginTop: 4, paddingTop: 8, color: 'var(--accent)' }}
+                  onClick={() => {
+                    setShowTeamMenu(false)
+                    setModal('team')
+                  }}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Plus size={15} /> Create / Join Workspace
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="channel-scroll">
           {!(isSuperAdmin && user) && (
@@ -792,20 +834,19 @@ export function App() {
                 ))}
               </nav>
 
-              <div className="nav-label">CONVERSATIONS</div>
-          <nav>
-            {chatChannels.map((ch) => (
-              <button
-                key={ch}
-                className={'channel-item ' + (page === 'Chat' && activeChannel === ch ? 'active' : '')}
-                onClick={() => openChannel(ch)}
-              >
-                <Hash size={17} />
-                <span>{ch}</span>
-              </button>
-            ))}
-          </nav>
-
+              <div className="nav-label">DISCUSSIONS</div>
+              <nav>
+                {chatChannels.map((ch) => (
+                  <button
+                    key={ch}
+                    className={'channel-item ' + (page === 'Chat' && activeChannel === ch ? 'active' : '')}
+                    onClick={() => openChannel(ch)}
+                  >
+                    <MessageSquare size={17} />
+                    <span>{ch}</span>
+                  </button>
+                ))}
+              </nav>
             </>
           )}
 
@@ -829,32 +870,9 @@ export function App() {
             </button>
           </nav>
         </div>
-
-        <div className="user-dock">
-          <div className="user-avatar-sm">{userName.slice(0, 2).toUpperCase()}</div>
-          <div className="user-meta">
-            <strong>{userName}</strong>
-            <small>{user ? 'Online · Synced' : 'Guest · Local'}</small>
-          </div>
-          <button
-            className="icon-button"
-            title={user ? 'Sign out' : 'Sign in / Register'}
-            aria-label={user ? 'Sign out' : 'Sign in / Register'}
-            onClick={() => {
-              if (user) {
-                void handleSignOut()
-              } else {
-                setAuthError('')
-                setModal('auth')
-              }
-            }}
-          >
-            {user ? <LogOut size={16} /> : <LogIn size={16} />}
-          </button>
-        </div>
       </aside>
 
-      {/* 3. Main Content Area */}
+      {/* 2. Main Content Area */}
       <div className="main-shell">
         <header className="topbar">
           <div className="breadcrumbs">
@@ -865,10 +883,14 @@ export function App() {
             >
               <Menu size={20} />
             </button>
-            {page === 'Chat' ? <Hash size={18} className="muted-icon" /> : <MessageSquare size={18} className="muted-icon" />}
+            <MessageSquare size={18} className="muted-icon" />
             <strong>{page === 'Chat' ? activeChannel : page}</strong>
-            <span className="topbar-divider" />
-            <small className="topbar-sub">{activeTeam.name}</small>
+            {!(isSuperAdmin && user) && (
+              <>
+                <span className="topbar-divider" />
+                <small className="topbar-sub">{activeTeam.name}</small>
+              </>
+            )}
           </div>
           <div className="top-actions">
             {!user && (
@@ -891,6 +913,56 @@ export function App() {
               <span>Search</span>
               <kbd>⌘K</kbd>
             </button>
+            <button
+              className="icon-button notif-btn"
+              aria-label="Notifications"
+              title="Notifications"
+              onClick={() => setToast('All notifications are up to date')}
+            >
+              <Bell size={18} />
+              <span className="notif-dot" />
+            </button>
+            <div className="top-profile-wrap">
+              <button
+                type="button"
+                className="top-profile-btn"
+                onClick={() => setShowProfileMenu((v) => !v)}
+              >
+                <span className="user-avatar-sm" style={{ width: 24, height: 24, fontSize: 10 }}>
+                  {userName.slice(0, 2).toUpperCase()}
+                </span>
+                <span>{userName.split(' ')[0]}</span>
+                <ChevronDown size={13} />
+              </button>
+              {showProfileMenu && (
+                <div className="top-profile-menu">
+                  <div style={{ padding: '6px 10px', borderBottom: '1px solid var(--border)', marginBottom: 4 }}>
+                    <strong style={{ display: 'block', fontSize: 13 }}>{userName}</strong>
+                    <small className="muted" style={{ fontSize: 11 }}>
+                      {isSuperAdmin && user ? 'System Admin' : user ? 'Online · Synced' : 'Guest · Local'}
+                    </small>
+                  </div>
+                  <button
+                    type="button"
+                    className="team-switcher-item"
+                    onClick={() => {
+                      setShowProfileMenu(false)
+                      if (user) {
+                        void handleSignOut()
+                      } else {
+                        setAuthError('')
+                        setModal('auth')
+                      }
+                    }}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      {user ? <LogOut size={15} /> : <LogIn size={15} />}
+                      {user ? 'Sign Out' : 'Sign In / Register'}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
             <button
               className="icon-button"
               aria-label="Toggle member list"
@@ -1129,6 +1201,8 @@ export function App() {
               </ErrorBoundary>
             ) : page === 'ProSuite' ? (
               <ProModeView team={activeTeam} uid={user?.uid ?? null} onToast={setToast} />
+            ) : page === 'Explore' ? (
+              <ExploreAndClubView userName={userName} onNotify={setToast} />
             ) : (
               <>
                 <div className="page-heading">

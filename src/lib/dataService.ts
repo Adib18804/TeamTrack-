@@ -23,6 +23,7 @@ export type Page =
   | 'Resources'
   | 'Chat'
   | 'Activity'
+  | 'Explore'
   | 'ProSuite'
   | 'Admin'
 
