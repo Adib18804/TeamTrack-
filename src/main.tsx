@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { AdminTab } from './components/SuperAdminPanel'
+import { submitJoinRequest, subscribeTeamJoinRequests, respondToJoinRequest, type JoinRequest } from './lib/dataService'
 import { SupportReportModal } from './components/SupportReportModal'
 import {
   appendAuditLog,
@@ -185,6 +186,7 @@ export function App() {
   const [query, setQuery] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
   const [toast, setToast] = useState('')
+  const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([])
   const [loadError, setLoadError] = useState('')
   const [menu, setMenu] = useState(false)
   const [showMembers, setShowMembers] = useState(false)
@@ -846,6 +848,7 @@ export function App() {
     )
   }
 
+  useEffect(() => { if (!isFirebaseConfigured || !user || isSuperAdmin || !activeTeam?.id || (activeTeam.role !== 'leader' && activeTeam.role !== 'co-leader')) { setJoinRequests([]); return } return subscribeTeamJoinRequests(activeTeam.id, setJoinRequests) }, [user?.uid, isSuperAdmin, activeTeam?.id, activeTeam?.role])
   if (isFirebaseConfigured && user && !isSuperAdmin && teamsLoadedFor !== user.uid) {
     return <div className="loading-panel" role="status">Loading your workspaces…</div>
   }
@@ -1212,6 +1215,42 @@ export function App() {
                 </span>
               </div>
             )}
+            {page === 'Dashboard' && isFirebaseConfigured && user && !isSuperAdmin && teams.length > 0 && activeTeam?.id && (activeTeam.role === 'leader' || activeTeam.role === 'co-leader') && (
+              <section className="card" style={{ marginBottom: 16, padding: 16, background: '#0d1117', border: '1px solid #21262d', borderRadius: 12, display: 'grid', gap: 10 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                  <div>
+                    <strong style={{ fontSize: 14 }}>Team Invite &amp; Join Requests</strong>
+                    <div className="muted" style={{ fontSize: 12 }}>Invite Code: <code>{activeTeam.id}</code></div>
+                  </div>
+                  <button
+                    className="outline"
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(window.location.origin + '/?join=' + activeTeam.id)
+                      setToast('Invite link copied!')
+                    }}
+                  >
+                    Copy Invite Link
+                  </button>
+                </div>
+                {joinRequests.length > 0 && (
+                  <div style={{ display: 'grid', gap: 8, borderTop: '1px solid #21262d', paddingTop: 10 }}>
+                    {joinRequests.map((req) => (
+                      <div key={req.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                        <div>
+                          <strong style={{ fontSize: 13 }}>{req.userName}</strong>{' '}
+                          <span className="muted" style={{ fontSize: 12 }}>({req.userEmail})</span>
+                        </div>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button className="primary" type="button" onClick={() => respondToJoinRequest(req.id, req.teamId, req.userId, true)}>Approve</button>
+                          <button className="outline" type="button" onClick={() => respondToJoinRequest(req.id, req.teamId, req.userId, false)}>Reject</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
             {isFirebaseConfigured && user && !isSuperAdmin && teams.length === 0 && page !== 'Explore' ? (
               <div style={{ maxWidth: 880, margin: '24px auto', display: 'grid', gap: 20 }}>
                 <div>
@@ -1236,13 +1275,19 @@ export function App() {
                       <p className="muted" style={{ margin: 0, fontSize: 13 }}>Paste an invite link or team code from your Team Leader to request access.</p>
                     </div>
                     <form
-                      onSubmit={(e) => {
+                      onSubmit={async (e) => {
                         e.preventDefault()
-                        const fd = new FormData(e.currentTarget)
+                        const form = e.currentTarget
+                        const fd = new FormData(form)
                         const code = String(fd.get('inviteCode') || '').trim()
-                        if (!code) return
-                        setToast('Join request sent for ' + code + '. Waiting for Team Leader approval.')
-                        e.currentTarget.reset()
+                        if (!code || !user) return
+                        try {
+                          const targetId = await submitJoinRequest(code, { uid: user.uid, email: user.email || '', displayName: user.displayName || '' })
+                          setToast('Join request sent to team ' + targetId + '. Waiting for Team Leader approval.')
+                          form.reset()
+                        } catch (err) {
+                          setToast(err instanceof Error ? err.message : 'Could not send join request.')
+                        }
                       }}
                       style={{ display: 'grid', gap: 12 }}
                     >

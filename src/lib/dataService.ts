@@ -619,3 +619,109 @@ export async function updateChatMessage(
     existing.map((m) => (m.id === id ? { ...m, ...patch } : m))
   )
 }
+
+export type JoinRequest = {
+  id: string
+  teamId: string
+  userId: string
+  userEmail: string
+  userName: string
+  status: 'pending' | 'approved' | 'rejected'
+}
+
+function parseTeamIdFromInvite(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+  try {
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      const url = new URL(trimmed)
+      const q = url.searchParams.get('join') || url.searchParams.get('team')
+      if (q) return q.trim()
+      const parts = url.pathname.split('/').filter(Boolean)
+      return parts[parts.length - 1] || trimmed
+    }
+  } catch {
+    // fallback to raw code
+  }
+  return trimmed
+}
+
+export async function submitJoinRequest(
+  teamIdOrLink: string,
+  requester: { uid: string; email: string; displayName?: string }
+): Promise<string> {
+  if (!db) throw new Error('Firebase is not configured.')
+  const teamId = parseTeamIdFromInvite(teamIdOrLink)
+  if (!teamId) throw new Error('Please enter a valid invite link or team code.')
+  const { addDoc, collection, serverTimestamp } = await import('firebase/firestore')
+  await addDoc(collection(db, 'joinRequests'), {
+    teamId,
+    userId: requester.uid,
+    userEmail: requester.email,
+    userName: requester.displayName || requester.email.split('@')[0] || 'User',
+    status: 'pending',
+    createdAt: serverTimestamp(),
+  })
+  return teamId
+}
+
+export function subscribeTeamJoinRequests(
+  teamId: string,
+  onData: (requests: JoinRequest[]) => void
+): () => void {
+  if (!db || !teamId) {
+    onData([])
+    return () => {}
+  }
+  let unsub: (() => void) | null = null
+  let cancelled = false
+  import('firebase/firestore').then(({ collection, onSnapshot, query, where }) => {
+    if (cancelled || !db) return
+    const q = query(
+      collection(db, 'joinRequests'),
+      where('teamId', '==', teamId),
+      where('status', '==', 'pending')
+    )
+    unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list: JoinRequest[] = snap.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>
+          return {
+            id: d.id,
+            teamId: String(data.teamId || ''),
+            userId: String(data.userId || ''),
+            userEmail: String(data.userEmail || ''),
+            userName: String(data.userName || 'User'),
+            status: (data.status as JoinRequest['status']) || 'pending',
+          }
+        })
+        onData(list)
+      },
+      () => onData([])
+    )
+  })
+  return () => {
+    cancelled = true
+    if (unsub) unsub()
+  }
+}
+
+export async function respondToJoinRequest(
+  requestId: string,
+  teamId: string,
+  userId: string,
+  approve: boolean
+): Promise<void> {
+  if (!db) throw new Error('Firebase is not configured.')
+  const { arrayUnion, doc, updateDoc } = await import('firebase/firestore')
+  if (approve) {
+    await updateDoc(doc(db, 'teams', teamId), {
+      members: arrayUnion(userId),
+      ['roles.' + userId]: 'member',
+    })
+  }
+  await updateDoc(doc(db, 'joinRequests', requestId), {
+    status: approve ? 'approved' : 'rejected',
+  })
+}

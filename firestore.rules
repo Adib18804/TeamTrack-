@@ -60,6 +60,25 @@ service cloud.firestore {
       }
     }
 
+    // Team Join Requests: any signed-in user can request to join a team by ID/code;
+    // only the requester or the target team's leader/co-leader can read;
+    // only the team's leader/co-leader can approve/reject.
+    match /joinRequests/{requestId} {
+      allow create: if signedIn() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        validText(request.resource.data.teamId, 120);
+      allow read: if signedIn() && (
+        resource.data.userId == request.auth.uid ||
+        isTeamLeader(resource.data.teamId) ||
+        isTeamCoLeaderOrLeader(resource.data.teamId)
+      );
+      allow update, delete: if signedIn() && (
+        isTeamLeader(resource.data.teamId) ||
+        isTeamCoLeaderOrLeader(resource.data.teamId)
+      );
+    }
+
     function isSystemAdmin() {
       return signedIn() && request.auth.token.email == 'maabtahi818@gmail.com';
     }
