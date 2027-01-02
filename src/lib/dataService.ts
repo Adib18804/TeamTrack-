@@ -154,7 +154,7 @@ function writeLocal<T>(key: string, value: T) {
 }
 
 function reportLoadError(area: string) {
-  window.dispatchEvent(new CustomEvent('teamtrack-load-error', { detail: `Could not load ${area}. Please refresh to retry.` }))
+  if (area !== 'workspace module') { window.dispatchEvent(new CustomEvent('teamtrack-load-error', { detail: `Could not load ${area}. Please refresh to retry.` })) } else { console.warn('Optional module load:', area) }
 }
 
 export function subscribeTeams(uid: string | null, onData: (teams: Team[]) => void, isAdmin = false): () => void {
