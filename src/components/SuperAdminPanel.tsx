@@ -544,7 +544,7 @@ export function SuperAdminPanel({
       {tab === 'overview' && (
         <div className="sa-wrap">
           {/* Quick Action Queue */}
-          <div className="sa-panel" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <div className="sa-panel" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, textAlign: 'left' }}>
             <div>
               <h3 className="sa-panel-title" style={{ marginBottom: 4 }}>Quick Action Queue</h3>
               <p className="sa-panel-sub">
@@ -563,14 +563,14 @@ export function SuperAdminPanel({
           <div className="sa-stats-grid">
             <div className="sa-card">
               <div className="sa-card-label">Total Teams</div>
-              <div className="sa-card-value">{teams.length}</div>
+              <div className="sa-card-value">{liveTeams.length}</div>
               <div className="sa-card-sub" style={{ color: '#34d399' }}>
                 Metadata-only tracking
               </div>
             </div>
             <div className="sa-card">
               <div className="sa-card-label">Registered Users</div>
-              <div className="sa-card-value">{state.users.length}</div>
+              <div className="sa-card-value">{liveUsers.length}</div>
               <div className="sa-card-sub">
                 {state.users.filter((u) => u.status === 'Suspended' || u.status === 'Banned').length}{' '}
                 suspended/banned
