@@ -113,7 +113,27 @@ export function SuperAdminPanel({
   const [search, setSearch] = useState('')
   const [liveUsers, setLiveUsers] = useState<AdminLiveUser[]>([])
   const [liveTeams, setLiveTeams] = useState<AdminLiveTeam[]>([])
-  useEffect(() => { const u1 = subscribeAllUsersForAdmin(setLiveUsers); const u2 = subscribeAllTeamsForAdmin(setLiveTeams); return () => { u1(); u2() } }, [])
+  const [modalTeam, setModalTeam] = useState<AdminLiveTeam | null>(null)
+  const [modalUser, setModalUser] = useState<AdminLiveUser | null>(null)
+  const [teamFilter, setTeamFilter] = useState<'all' | 'active' | 'suspended' | 'pro'>('all')
+  const [userFilter, setUserFilter] = useState<'all' | 'active' | 'suspended'>('all')
+  const [liveErrors, setLiveErrors] = useState<Array<{ id: string; message: string; source: string; url: string }>>([])
+  useEffect(() => {
+    const u1 = subscribeAllUsersForAdmin(setLiveUsers)
+    const u2 = subscribeAllTeamsForAdmin(setLiveTeams)
+    let u3: (() => void) | null = null
+    import('firebase/firestore').then(async ({ collection, onSnapshot }) => {
+      const { db } = await import('../lib/firebase')
+      if (!db) return
+      u3 = onSnapshot(collection(db, 'clientErrors'), (snap) => {
+        setLiveErrors(snap.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>
+          return { id: d.id, message: String(data.message || ''), source: String(data.source || ''), url: String(data.url || '') }
+        }))
+      }, () => {})
+    })
+    return () => { u1(); u2(); if (u3) u3() }
+  }, [])
   const [inspectTeamId, setInspectTeamId] = useState<string | null>(null)
   const [announcementEdit, setAnnouncementEdit] = useState<{
     source: SuperAdminState['announcement']
@@ -621,7 +641,7 @@ export function SuperAdminPanel({
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     <button
-                      onClick={() => {
+                      onClick={async () => {
                         const next = appendAuditLog(state, actor, 'TRIAL_EXTENDED_30D', sub.teamName, `Extended ${sub.plan} by 30 days`)
                         onUpdateState(next)
                         onToast(`Extended ${sub.teamName} trial by 30 days`)
@@ -631,7 +651,7 @@ export function SuperAdminPanel({
                       +30d Trial
                     </button>
                     <button
-                      onClick={() => {
+                      onClick={async () => {
                         const next = appendAuditLog(state, actor, 'INVOICE_REFUNDED', sub.invoiceId, `Refunded $${sub.amountUsd} for ${sub.teamName}`)
                         onUpdateState(next)
                         onToast(`Refund logged for ${sub.invoiceId}`)
@@ -652,7 +672,7 @@ export function SuperAdminPanel({
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
               <button
-                onClick={() => {
+                onClick={async () => {
                   const { code, id } = createPromoCode()
                   const next = appendAuditLog(state, actor, 'PROMO_CODE_CREATED', code, '100% Pro Trial Hackathon Coupon')
                   onUpdateState({
@@ -744,7 +764,7 @@ export function SuperAdminPanel({
                     <div style={{ fontSize: 11, color: 'var(--muted, #94a3b8)' }}>{al.reason} · {al.createdAt}</div>
                   </div>
                   <button
-                    onClick={() => {
+                    onClick={async () => {
                       const next = appendAuditLog(state, actor, 'SPAM_ALERT_RESOLVED', al.targetEmail, al.reason)
                       onUpdateState(next)
                       onToast(`Resolved spam alert for ${al.targetEmail}`)
@@ -777,7 +797,7 @@ export function SuperAdminPanel({
                     <div style={{ fontSize: 11, color: 'var(--muted, #94a3b8)' }}>{st.session}</div>
                   </div>
                   <button
-                    onClick={() => {
+                    onClick={async () => {
                       const next = appendAuditLog(state, actor, 'ADMIN_SESSION_REVOKED', st.email, 'Revoked active admin session')
                       onUpdateState(next)
                       onToast(`Session revoked for ${st.email}`)
@@ -821,7 +841,7 @@ export function SuperAdminPanel({
                     <div style={{ fontSize: 11, color: 'var(--muted, #94a3b8)' }}>30-day grace period · Scheduled purge: 2027-02-01</div>
                   </div>
                   <button
-                    onClick={() => {
+                    onClick={async () => {
                       const next = appendAuditLog(state, actor, 'GDPR_ERASURE_PROCESSED', 'former.user@nsu.edu', 'Verified 30-day deletion schedule')
                       onUpdateState(next)
                       onToast('GDPR deletion request logged')
@@ -930,7 +950,7 @@ export function SuperAdminPanel({
                         {club.status !== 'verified' && (
                           <button
                             className="sa-btn primary"
-                            onClick={() => {
+                            onClick={async () => {
                               updateClubs(
                                 (prev) =>
                                   prev.map((item) =>
@@ -951,7 +971,7 @@ export function SuperAdminPanel({
                         {club.status !== 'frozen' ? (
                           <button
                             className="sa-btn danger"
-                            onClick={() => {
+                            onClick={async () => {
                               updateClubs(
                                 (prev) =>
                                   prev.map((item) =>
@@ -971,7 +991,7 @@ export function SuperAdminPanel({
                         ) : (
                           <button
                             className="sa-btn"
-                            onClick={() => {
+                            onClick={async () => {
                               updateClubs(
                                 (prev) =>
                                   prev.map((item) =>
@@ -1003,7 +1023,7 @@ export function SuperAdminPanel({
                             type="button"
                             className={'sa-btn ' + (hasBadge ? 'primary' : '')}
                             style={{ padding: '4px 10px', fontSize: 12 }}
-                            onClick={() => {
+                            onClick={async () => {
                               updateClubs(
                                 (prev) =>
                                   prev.map((item) =>
@@ -1038,70 +1058,64 @@ export function SuperAdminPanel({
       {/* TEAMS TAB */}
       {tab === 'teams' && liveTeams.length > 0 && (
         <section className="card" style={{ padding: 18, marginBottom: 16, display: 'grid', gap: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <h3 style={{ margin: 0 }}>Live Workspaces ({liveTeams.length})</h3>
-            <span className="pill">Metadata &amp; Roles Only (No Chats/Files)</span>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              {(['all', 'active', 'suspended', 'pro'] as const).map((f) => (
+                <button key={f} type="button" className={teamFilter === f ? 'primary' : 'outline'} style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => setTeamFilter(f)}>
+                  {f.toUpperCase()}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="outline"
+                style={{ padding: '4px 10px', fontSize: 12 }}
+                onClick={async () => {
+                  const csv = ['id,name,mode,members'].concat(liveTeams.map((t) => `${t.id},"${t.name}",${t.mode},${t.members.length}`)).join('\n')
+                  const blob = new Blob([csv], { type: 'text/csv' })
+                  const a = document.createElement('a')
+                  a.href = URL.createObjectURL(blob)
+                  a.download = 'teamtracks-teams.csv'
+                  a.click()
+                }}
+              >
+                Export CSV
+              </button>
+            </div>
           </div>
-          {liveTeams.map((lt) => {
-            const userMap = new Map(liveUsers.map((u) => [u.uid, u]))
-            const fmtUser = (uid: string) => {
-              const u = userMap.get(uid)
-              return u ? `${u.name} (${u.email || u.uid})` : uid
-            }
-            const leaders = Object.entries(lt.roles).filter(([, r]) => r === 'leader').map(([uid]) => uid)
-            if (lt.createdBy && !leaders.includes(lt.createdBy)) leaders.unshift(lt.createdBy)
-            const coLeaders = Object.entries(lt.roles).filter(([, r]) => r === 'co-leader').map(([uid]) => uid)
-            const members = lt.members.filter((uid) => !leaders.includes(uid) && !coLeaders.includes(uid))
-            return (
-              <div key={lt.id} style={{ padding: 14, borderRadius: 12, border: '1px solid rgba(255,255,255,0.08)', display: 'grid', gap: 6 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong>{lt.name}</strong>
-                  <span className="pill">{lt.mode} | {lt.members.length} members</span>
-                </div>
-                <div className="muted" style={{ fontSize: 12.5 }}>
-                  <strong>Leader:</strong> {leaders.length ? leaders.map(fmtUser).join(', ') : '|'}
-                </div>
-                {coLeaders.length > 0 && (
-                  <div className="muted" style={{ fontSize: 12.5 }}>
-                    <strong>Co-Leaders:</strong> {coLeaders.map(fmtUser).join(', ')}
+          {liveTeams
+            .filter((lt) => !search.trim() || lt.name.toLowerCase().includes(search.toLowerCase()) || lt.id.toLowerCase().includes(search.toLowerCase()))
+            .filter((lt) => teamFilter === 'all' || (teamFilter === 'pro' ? lt.mode === 'startup' || lt.mode === 'research' : true))
+            .map((lt) => {
+              const userMap = new Map(liveUsers.map((u) => [u.uid, u]))
+              const fmtUser = (uid: string) => {
+                const u = userMap.get(uid)
+                return u ? `${u.name} (${u.email || u.uid})` : uid
+              }
+              const leaders = Object.entries(lt.roles).filter(([, r]) => r === 'leader').map(([uid]) => uid)
+              if (lt.createdBy && !leaders.includes(lt.createdBy)) leaders.unshift(lt.createdBy)
+              return (
+                <div
+                  key={lt.id}
+                  onClick={() => setModalTeam(lt)}
+                  style={{ cursor: 'pointer', padding: 14, borderRadius: 12, border: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}
+                >
+                  <div>
+                    <strong style={{ fontSize: 15 }}>{lt.name}</strong>
+                    <div className="muted" style={{ fontSize: 12.5 }}>
+                      Leader: {leaders.length ? leaders.map(fmtUser).join(', ') : '—'}
+                    </div>
                   </div>
-                )}
-                <div className="muted" style={{ fontSize: 12.5 }}>
-                  <strong>Members:</strong> {members.length ? members.map(fmtUser).join(', ') : 'None'}
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <span className="pill">{lt.mode} | {lt.members.length} members</span>
+                    <button className="outline" type="button" onClick={(e) => { e.stopPropagation(); setModalTeam(lt) }}>Inspect</button>
+                  </div>
                 </div>
-                <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
-                  <button
-                    className="outline"
-                    type="button"
-                    onClick={() => {
-                      if (window.confirm(`Suspend workspace "${lt.name}"?`)) {
-                        window.alert(`Suspended workspace ${lt.name}`)
-                      }
-                    }}
-                  >
-                    Suspend Team
-                  </button>
-                  <button
-                    className="outline"
-                    type="button"
-                    style={{ color: '#fda4af', borderColor: 'rgba(244,63,94,0.35)' }}
-                    onClick={async () => {
-                      if (!window.confirm(`Permanently delete workspace "${lt.name}"?`)) return
-                      const { deleteDoc, doc } = await import('firebase/firestore')
-                      const { db } = await import('../lib/firebase')
-                      if (db) await deleteDoc(doc(db, 'teams', lt.id))
-                      window.alert(`Deleted workspace ${lt.name}`)
-                    }}
-                  >
-                    Delete Team
-                  </button>
-                </div>
-              </div>
-            )
-          })}
+              )
+            })}
         </section>
       )}
-      {tab === 'teams' && liveTeams.length === 0 && (
+            {tab === 'teams' && liveTeams.length === 0 && (
         <div className="sa-list-panel">
           {filteredTeams.map((team) => {
             const meta = getTeamMeta(state, team.id, team.mode)
@@ -1197,16 +1211,16 @@ export function SuperAdminPanel({
                   <button
                     className="outline"
                     type="button"
-                    onClick={() => window.alert(`Name: ${lu.name}\nUsername: @${lu.username || 'none'}\nEmail: ${lu.email}\nUniversity: ${lu.university || 'N/A'}\nUID: ${lu.uid}`)}
+                    onClick={() => setModalUser(lu)}
                   >
                     Info
                   </button>
                   <button
                     className="outline"
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       const reason = window.prompt(`Official warning reason for ${lu.name} (${lu.email}):`, 'Policy violation')
-                      if (reason) window.alert(`Warned ${lu.name}: ${reason}`)
+                      if (reason) { const { doc, setDoc } = await import('firebase/firestore'); const { db } = await import('../lib/firebase'); if (db) await setDoc(doc(db, 'users', lu.uid), { lastWarningReason: reason, status: 'warned' }, { merge: true }); window.alert(`Warned ${lu.name}: ${reason}`) }
                     }}
                   >
                     Warn
@@ -1215,9 +1229,9 @@ export function SuperAdminPanel({
                     className="outline"
                     type="button"
                     style={{ color: '#fda4af', borderColor: 'rgba(244,63,94,0.35)' }}
-                    onClick={() => {
+                    onClick={async () => {
                       const reason = window.prompt(`Suspend / Ban reason for ${lu.name} (${lu.email}):`, 'Severe violation')
-                      if (reason) window.alert(`Suspended/Banned ${lu.name}: ${reason}`)
+                      if (reason) { const { doc, setDoc } = await import('firebase/firestore'); const { db } = await import('../lib/firebase'); if (db) await setDoc(doc(db, 'users', lu.uid), { status: 'suspended', banReason: reason }, { merge: true }); window.alert(`Suspended/Banned ${lu.name}: ${reason}`) }
                     }}
                   >
                     Suspend / Ban
@@ -1432,7 +1446,7 @@ export function SuperAdminPanel({
                     className="sa-input"
                   />
                   <button
-                    onClick={() => {
+                    onClick={async () => {
                       const d = newAllowDomain.trim().toLowerCase()
                       if (!d) return
                       const next = appendAuditLog(
@@ -1477,7 +1491,7 @@ export function SuperAdminPanel({
                     className="sa-input"
                   />
                   <button
-                    onClick={() => {
+                    onClick={async () => {
                       const d = newBlockDomain.trim().toLowerCase()
                       if (!d) return
                       const next = appendAuditLog(
@@ -1528,13 +1542,13 @@ export function SuperAdminPanel({
       )}
 
       {/* TEAM MEMBERS MODAL (PRIVACY-SAFE: NO CHAT/FILES) */}
-      {inspectedTeam && (
+      {modalTeam && (
         <div className="sa-modal-backdrop" onClick={() => setInspectTeamId(null)}>
           <div className="sa-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="sa-modal-head">
               <div>
                 <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#fff' }}>
-                  {inspectedTeam.name} — Member Directory
+                  {modalTeam.name} — Member Directory
                 </h3>
                 <p style={{ margin: '4px 0 0', fontSize: 11, color: '#34d399' }}>
                   <ShieldCheck size={13} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />
@@ -1547,7 +1561,7 @@ export function SuperAdminPanel({
             </div>
 
             <div style={{ maxHeight: 280, overflowY: 'auto' }}>
-              {inspectedTeam.members.map((m, idx) => (
+              {inspectedTeam!.members.map((m, idx) => (
                 <div key={`${m.name}-${idx}`} className="sa-list-row" style={{ padding: '10px 0' }}>
                   <div>
                     <div style={{ fontSize: 13, fontWeight: 600, color: '#fff' }}>{m.name}</div>
@@ -1557,13 +1571,13 @@ export function SuperAdminPanel({
                     </div>
                   </div>
                   <button
-                    onClick={() => {
-                      onRemoveMemberFromTeam(inspectedTeam.id, m.email || m.name)
+                    onClick={async () => {
+                      onRemoveMemberFromTeam(modalTeam.id, m.email || m.name)
                       const next = appendAuditLog(
                         state,
                         actor,
                         'MEMBER_REMOVED_FROM_TEAM',
-                        `${m.name} (${inspectedTeam.name})`,
+                        `${m.name} (${modalTeam.name})`,
                         'Removed by System Admin'
                       )
                       onUpdateState(next)
@@ -1574,6 +1588,115 @@ export function SuperAdminPanel({
                   </button>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+      {String(tab) === 'ops_security' && liveErrors.length > 0 && (
+        <section className="card" style={{ padding: 18, marginTop: 16, display: 'grid', gap: 10 }}>
+          <h3 style={{ margin: 0 }}>Live Client Error Monitor ({liveErrors.length})</h3>
+          {liveErrors.slice(0, 10).map((err) => (
+            <div key={err.id} style={{ padding: 10, borderRadius: 10, border: '1px solid rgba(244,63,94,0.25)', fontSize: 12.5 }}>
+              <strong>{err.source || 'app'}:</strong> {err.message}
+              <div className="muted" style={{ fontSize: 11 }}>{err.url}</div>
+            </div>
+          ))}
+        </section>
+      )}
+      {modalTeam && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.68)', backdropFilter: 'blur(6px)', zIndex: 1300, display: 'grid', placeItems: 'center', padding: 20 }} onClick={() => setModalTeam(null)}>
+          <div className="card" style={{ width: 'min(100%, 560px)', padding: 24, display: 'grid', gap: 14 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: 19 }}>{modalTeam.name}</h2>
+                <div className="muted" style={{ fontSize: 12 }}>ID: {modalTeam.id} | Mode: {modalTeam.mode}</div>
+              </div>
+              <button className="outline" type="button" onClick={() => setModalTeam(null)}>Close</button>
+            </div>
+            {(() => {
+              const userMap = new Map(liveUsers.map((u) => [u.uid, u]))
+              const fmt = (uid: string) => { const u = userMap.get(uid); return u ? `${u.name} (${u.email})` : uid }
+              const leaders = Object.entries(modalTeam.roles).filter(([, r]) => r === 'leader').map(([uid]) => uid)
+              if (modalTeam.createdBy && !leaders.includes(modalTeam.createdBy)) leaders.unshift(modalTeam.createdBy)
+              const coLeaders = Object.entries(modalTeam.roles).filter(([, r]) => r === 'co-leader').map(([uid]) => uid)
+              const members = modalTeam.members.filter((uid) => !leaders.includes(uid) && !coLeaders.includes(uid))
+              return (
+                <div style={{ display: 'grid', gap: 10 }}>
+                  <div><strong>Team Leader:</strong> <span className="pill">{leaders.map(fmt).join(', ') || 'None'}</span></div>
+                  <div><strong>Co-Leaders:</strong> <span className="muted">{coLeaders.length ? coLeaders.map(fmt).join(', ') : 'None'}</span></div>
+                  <div style={{ display: 'grid', gap: 6 }}>
+                    <strong>Members ({members.length}):</strong>
+                    {members.length === 0 ? <span className="muted" style={{ fontSize: 12.5 }}>No additional members</span> : members.map((uid) => (
+                      <div key={uid} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 10px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.08)' }}>
+                        <span style={{ fontSize: 13 }}>{fmt(uid)}</span>
+                        <button className="outline" type="button" style={{ padding: '2px 8px', fontSize: 11 }} onClick={async () => {
+                          const { arrayRemove, doc, updateDoc } = await import('firebase/firestore')
+                          const { db } = await import('../lib/firebase')
+                          if (db) await updateDoc(doc(db, 'teams', modalTeam.id), { members: arrayRemove(uid) })
+                          setModalTeam(null)
+                        }}>Remove</button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )
+            })()}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 12 }}>
+              <button className="primary" type="button" onClick={async () => {
+                const { doc, updateDoc } = await import('firebase/firestore')
+                const { db } = await import('../lib/firebase')
+                if (db) await updateDoc(doc(db, 'teams', modalTeam.id), { mode: 'startup', plan: 'pro' })
+                window.alert(`Upgraded ${modalTeam.name} to Pro!`)
+                setModalTeam(null)
+              }}>Upgrade to Pro</button>
+              <button className="outline" type="button" onClick={async () => {
+                const { doc, updateDoc } = await import('firebase/firestore')
+                const { db } = await import('../lib/firebase')
+                if (db) await updateDoc(doc(db, 'teams', modalTeam.id), { status: 'suspended' })
+                window.alert(`Suspended ${modalTeam.name}`)
+                setModalTeam(null)
+              }}>Suspend Team</button>
+              <button className="outline" type="button" style={{ color: '#fda4af', borderColor: 'rgba(244,63,94,0.35)' }} onClick={async () => {
+                if (!window.confirm(`Permanently delete ${modalTeam.name}?`)) return
+                const { deleteDoc, doc } = await import('firebase/firestore')
+                const { db } = await import('../lib/firebase')
+                if (db) await deleteDoc(doc(db, 'teams', modalTeam.id))
+                setModalTeam(null)
+              }}>Delete Team</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {modalUser && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.68)', backdropFilter: 'blur(6px)', zIndex: 1300, display: 'grid', placeItems: 'center', padding: 20 }} onClick={() => setModalUser(null)}>
+          <div className="card" style={{ width: 'min(100%, 520px)', padding: 24, display: 'grid', gap: 14 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: 19 }}>{modalUser.name}</h2>
+                <div className="muted" style={{ fontSize: 12 }}>@{modalUser.username || 'no-username'} | {modalUser.email}</div>
+              </div>
+              <button className="outline" type="button" onClick={() => setModalUser(null)}>Close</button>
+            </div>
+            <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
+              <div><strong>University:</strong> {modalUser.university || 'Not set'}</div>
+              <div><strong>UID:</strong> <code>{modalUser.uid}</code></div>
+              <div><strong>Workspaces:</strong> {liveTeams.filter((t) => t.members.includes(modalUser.uid) || t.createdBy === modalUser.uid).map((t) => t.name).join(', ') || 'None'}</div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 12 }}>
+              <button className="outline" type="button" onClick={async () => {
+                const msg = window.prompt(`Send official notice to ${modalUser.name}:`)
+                if (!msg) return
+                const { doc, setDoc } = await import('firebase/firestore')
+                const { db } = await import('../lib/firebase')
+                if (db) await setDoc(doc(db, 'users', modalUser.uid), { adminNotice: msg }, { merge: true })
+                window.alert('Notice sent!')
+              }}>Send Notice</button>
+              <button className="outline" type="button" onClick={async () => {
+                const { doc, setDoc } = await import('firebase/firestore')
+                const { db } = await import('../lib/firebase')
+                if (db) await setDoc(doc(db, 'users', modalUser.uid), { status: 'active' }, { merge: true })
+                window.alert(`${modalUser.name} set to Active!`)
+              }}>Unban / Activate</button>
             </div>
           </div>
         </div>
