@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { AdminTab } from './components/SuperAdminPanel'
-import { submitJoinRequest, subscribeTeamJoinRequests, respondToJoinRequest, claimUsername, sendTeamInviteByUsername, subscribeMyTeamInvites, respondToTeamInvite, sendFriendRequestByUsername, subscribeMyFriendRequests, respondToFriendRequest, type JoinRequest, type TeamInvite, type FriendRequest } from './lib/dataService'
+import { submitJoinRequest, subscribeTeamJoinRequests, respondToJoinRequest, claimUsername, sendTeamInviteByUsername, subscribeMyTeamInvites, respondToTeamInvite, sendFriendRequestByUsername, subscribeMyFriendRequests, respondToFriendRequest, type JoinRequest, type TeamInvite, subscribeMyFriends, type FriendRequest, type FriendRecord } from './lib/dataService'
 import { SupportReportModal } from './components/SupportReportModal'
 import {
   appendAuditLog,
@@ -14,6 +14,7 @@ import {
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
@@ -189,6 +190,7 @@ export function App() {
   const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([])
   const [teamInvites, setTeamInvites] = useState<TeamInvite[]>([])
   const [friendRequests, setFriendRequests] = useState<FriendRequest[]>([])
+  const [friends, setFriends] = useState<FriendRecord[]>([])
   const [myUsername, setMyUsername] = useState('')
   const [inviteUsernameDraft, setInviteUsernameDraft] = useState('')
   const [friendUsernameDraft, setFriendUsernameDraft] = useState('')
@@ -241,7 +243,7 @@ export function App() {
     [teams, activeTeamId]
   )
   useEffect(() => { if (!isFirebaseConfigured || !user || isSuperAdmin || !activeTeam?.id || (activeTeam.role !== 'leader' && activeTeam.role !== 'co-leader')) { setJoinRequests([]); return } return subscribeTeamJoinRequests(activeTeam.id, setJoinRequests) }, [user?.uid, isSuperAdmin, activeTeam?.id, activeTeam?.role])
-  useEffect(() => { if (!isFirebaseConfigured || !user || isSuperAdmin) { setTeamInvites([]); setFriendRequests([]); return } const u1 = subscribeMyTeamInvites(user.uid, setTeamInvites); const u2 = subscribeMyFriendRequests(user.uid, setFriendRequests); return () => { u1(); u2() } }, [user?.uid, isSuperAdmin])
+  useEffect(() => { if (!isFirebaseConfigured || !user || isSuperAdmin) { setTeamInvites([]); setFriendRequests([]); return } const u1 = subscribeMyTeamInvites(user.uid, setTeamInvites); const u2 = subscribeMyFriendRequests(user.uid, setFriendRequests); const u3 = subscribeMyFriends(user.uid, setFriends); return () => { u1(); u2(); u3() } }, [user?.uid, isSuperAdmin])
 
   useEffect(() => {
     localStorage.setItem('teamtracks-entered-workspace', String(enteredWorkspace))
@@ -1292,6 +1294,15 @@ export function App() {
                     ))}
                   </div>
                 )}
+              </section>
+            )}            {page === 'Dashboard' && isFirebaseConfigured && user && !isSuperAdmin && friends.length > 0 && (
+              <section className="card" style={{ marginBottom: 16, padding: 14, background: '#0d1117', border: '1px solid #21262d', borderRadius: 12, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                <strong style={{ fontSize: 13 }}>Friends ({friends.length}):</strong>
+                {friends.map((f) => (
+                  <span key={f.uid} className="pill" style={{ fontSize: 12 }}>
+                    {f.name}{f.username ? ' (@' + f.username + ')' : ''}
+                  </span>
+                ))}
               </section>
             )}            {page === 'Dashboard' && isFirebaseConfigured && user && !isSuperAdmin && teams.length > 0 && activeTeam?.id && (activeTeam.role === 'leader' || activeTeam.role === 'co-leader') && (
               <section className="card" style={{ marginBottom: 16, padding: 16, background: '#0d1117', border: '1px solid #21262d', borderRadius: 12, display: 'grid', gap: 10 }}>

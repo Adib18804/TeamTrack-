@@ -900,3 +900,54 @@ export async function respondToFriendRequest(reqId: string, accept: boolean): Pr
   const { doc, updateDoc } = await import('firebase/firestore')
   await updateDoc(doc(db, 'friendRequests', reqId), { status: accept ? 'accepted' : 'declined' })
 }
+
+export type FriendRecord = {
+  id: string
+  uid: string
+  name: string
+  username: string
+}
+
+export function subscribeMyFriends(uid: string, onData: (friends: FriendRecord[]) => void): () => void {
+  if (!db || !uid) { onData([]); return () => {} }
+  let unsub1: (() => void) | null = null
+  let unsub2: (() => void) | null = null
+  let cancelled = false
+  let list1: FriendRecord[] = []
+  let list2: FriendRecord[] = []
+  const emit = () => {
+    const map = new Map<string, FriendRecord>()
+    for (const f of [...list1, ...list2]) map.set(f.uid, f)
+    onData(Array.from(map.values()))
+  }
+  import('firebase/firestore').then(({ collection, onSnapshot, query, where }) => {
+    if (cancelled || !db) return
+    const q1 = query(collection(db, 'friendRequests'), where('toUserId', '==', uid), where('status', '==', 'accepted'))
+    const q2 = query(collection(db, 'friendRequests'), where('fromUserId', '==', uid), where('status', '==', 'accepted'))
+    unsub1 = onSnapshot(q1, (snap) => {
+      list1 = snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>
+        return {
+          id: d.id,
+          uid: String(data.fromUserId || ''),
+          name: String(data.fromUserName || 'Friend'),
+          username: String(data.fromUsername || ''),
+        }
+      })
+      emit()
+    }, () => {})
+    unsub2 = onSnapshot(q2, (snap) => {
+      list2 = snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>
+        return {
+          id: d.id,
+          uid: String(data.toUserId || ''),
+          name: String(data.toUsername || 'Friend'),
+          username: String(data.toUsername || ''),
+        }
+      })
+      emit()
+    }, () => {})
+  })
+  return () => { cancelled = true; if (unsub1) unsub1(); if (unsub2) unsub2() }
+}
