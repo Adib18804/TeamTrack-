@@ -310,10 +310,11 @@ export function loadSuperAdminState(): SuperAdminState {
 }
 
 export async function saveSuperAdminState(state: SuperAdminState): Promise<void> {
+  const cleanState = JSON.parse(JSON.stringify(state))
   if (isFirebaseConfigured && db) {
-    await setDoc(doc(db, 'platformGovernance', 'state'), state, { merge: true })
+    await setDoc(doc(db, 'platformGovernance', 'state'), cleanState, { merge: true })
   } else {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanState))
   }
 }
 
