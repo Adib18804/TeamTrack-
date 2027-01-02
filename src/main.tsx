@@ -194,6 +194,8 @@ export function App() {
   const [myUsername, setMyUsername] = useState('')
   const [inviteUsernameDraft, setInviteUsernameDraft] = useState('')
   const [friendUsernameDraft, setFriendUsernameDraft] = useState('')
+  const [showInviteModal, setShowInviteModal] = useState(false)
+  const [showProfileModal, setShowProfileModal] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [menu, setMenu] = useState(false)
   const [showMembers, setShowMembers] = useState(false)
@@ -684,7 +686,102 @@ export function App() {
       <header><a className="outline" href="/">Back to TeamTracks</a><strong>Club directory</strong></header>
       <ExploreAndClubView userName="Visitor" onNotify={setToast} publicOnly />
       {toast && <p role="status">{toast}</p>}
-    </main>
+              </main>
+      {showInviteModal && isFirebaseConfigured && user && !isSuperAdmin && activeTeam?.id && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(6px)', zIndex: 1200, display: 'grid', placeItems: 'center', padding: 20 }} onClick={() => setShowInviteModal(false)}>
+          <div className="card" style={{ width: 'min(100%, 520px)', padding: 24, display: 'grid', gap: 16 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: 18 }}>Invite &amp; Join Requests</h2>
+                <div className="muted" style={{ fontSize: 12 }}>Team Code: <code>{activeTeam.id}</code></div>
+              </div>
+              <button className="outline" type="button" onClick={() => setShowInviteModal(false)}>Close</button>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <input value={inviteUsernameDraft} onChange={(e) => setInviteUsernameDraft(e.target.value)} placeholder="Invite by @username" style={{ flex: 1, minWidth: 180 }} />
+              <button
+                className="primary"
+                type="button"
+                onClick={async () => {
+                  if (!inviteUsernameDraft.trim() || !user) return
+                  try {
+                    const uname = await sendTeamInviteByUsername(activeTeam.id, activeTeam.name, { uid: user.uid, displayName: user.displayName || '', email: user.email || '' }, inviteUsernameDraft)
+                    setToast('Direct invite sent to @' + uname)
+                    setInviteUsernameDraft('')
+                  } catch (err) {
+                    setToast(err instanceof Error ? err.message : 'Could not send invite.')
+                  }
+                }}
+              >
+                Send Invite
+              </button>
+              <button className="outline" type="button" onClick={() => { navigator.clipboard?.writeText(window.location.origin + '/?join=' + activeTeam.id); setToast('Invite link copied!') }}>Copy Link</button>
+            </div>
+            {joinRequests.length > 0 ? (
+              <div style={{ display: 'grid', gap: 8, borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 12 }}>
+                <strong style={{ fontSize: 13 }}>Pending Join Requests ({joinRequests.length})</strong>
+                {joinRequests.map((req) => (
+                  <div key={req.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                    <div><strong style={{ fontSize: 13 }}>{req.userName}</strong> <span className="muted" style={{ fontSize: 12 }}>({req.userEmail})</span></div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button className="primary" type="button" onClick={() => respondToJoinRequest(req.id, req.teamId, req.userId, true)}>Approve</button>
+                      <button className="outline" type="button" onClick={() => respondToJoinRequest(req.id, req.teamId, req.userId, false)}>Reject</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="muted" style={{ margin: 0, fontSize: 13 }}>No pending join requests right now.</p>
+            )}
+          </div>
+        </div>
+      )}
+      {showProfileModal && isFirebaseConfigured && user && !isSuperAdmin && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(6px)', zIndex: 1200, display: 'grid', placeItems: 'center', padding: 20 }} onClick={() => setShowProfileModal(false)}>
+          <div className="card" style={{ width: 'min(100%, 520px)', padding: 24, display: 'grid', gap: 16 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h2 style={{ margin: 0, fontSize: 18 }}>Profile, @Username &amp; Friends</h2>
+              <button className="outline" type="button" onClick={() => setShowProfileModal(false)}>Close</button>
+            </div>
+            <div style={{ display: 'grid', gap: 8 }}>
+              <label style={{ fontSize: 13, fontWeight: 600 }}>Your Unique @username</label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input value={myUsername} onChange={(e) => setMyUsername(e.target.value)} placeholder="e.g. habu_dev" style={{ flex: 1 }} />
+                <button className="primary" type="button" onClick={async () => { try { const saved = await claimUsername(user!.uid, user!.email || '', user!.displayName || '', myUsername); setMyUsername(saved); setToast('Username @' + saved + ' saved!') } catch (err) { setToast(err instanceof Error ? err.message : 'Could not save username.') } }}>Save</button>
+              </div>
+            </div>
+            <div style={{ display: 'grid', gap: 8 }}>
+              <label style={{ fontSize: 13, fontWeight: 600 }}>Add Friend by @username</label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input value={friendUsernameDraft} onChange={(e) => setFriendUsernameDraft(e.target.value)} placeholder="Enter @username" style={{ flex: 1 }} />
+                <button className="outline" type="button" onClick={async () => { try { const uname = await sendFriendRequestByUsername({ uid: user!.uid, displayName: user!.displayName || '', email: user!.email || '', username: myUsername }, friendUsernameDraft); setToast('Friend request sent to @' + uname); setFriendUsernameDraft('') } catch (err) { setToast(err instanceof Error ? err.message : 'Could not send friend request.') } }}>Add Friend</button>
+              </div>
+            </div>
+            {friendRequests.length > 0 && (
+              <div style={{ display: 'grid', gap: 8, borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 12 }}>
+                <strong style={{ fontSize: 13 }}>Friend Requests ({friendRequests.length})</strong>
+                {friendRequests.map((fr) => (
+                  <div key={fr.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: 13 }}>{fr.fromUserName} {fr.fromUsername ? '(@' + fr.fromUsername + ')' : ''}</span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button className="primary" type="button" onClick={() => respondToFriendRequest(fr.id, true)}>Accept</button>
+                      <button className="outline" type="button" onClick={() => respondToFriendRequest(fr.id, false)}>Decline</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {friends.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 12 }}>
+                <strong style={{ fontSize: 13 }}>Friends ({friends.length}):</strong>
+                {friends.map((f) => (
+                  <span key={f.uid} className="pill">{f.name}{f.username ? ' (@' + f.username + ')' : ''}</span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
   }
 
   if (!user && !enteredWorkspace) {
@@ -905,6 +1002,11 @@ export function App() {
                 className={'channel-item ' + (page === 'Club' ? 'active' : '')}
                 onClick={() => navigate('Club')}
               ><Layers3 size={17} /><span>Club tools</span></button>}
+              {(activeTeam.role === 'leader' || activeTeam.role === 'co-leader') && (
+                <button className="channel-item" onClick={() => setShowInviteModal(true)}>
+                  <Users size={17} /><span>Invite &amp; Requests{joinRequests.length > 0 ? ' (' + joinRequests.length + ')' : ''}</span>
+                </button>
+              )}
 
               <div className="nav-label">DISCUSSIONS</div>
               <nav>
@@ -1117,6 +1219,9 @@ export function App() {
             <strong>{page === 'Chat' ? activeChannel : page}</strong>
           </div>
           <div className="top-actions">
+            {isFirebaseConfigured && user && !isSuperAdmin && (
+              <button className="outline" type="button" onClick={() => setShowProfileModal(true)} style={{ padding: '6px 10px', fontSize: 12 }}>@Username &amp; Friends</button>
+            )}
             {!user && (
               <button
                 type="button"
@@ -1237,131 +1342,6 @@ export function App() {
                     </div>
                   </div>
                 ))}
-              </section>
-            )}
-            {page === 'Dashboard' && isFirebaseConfigured && user && !isSuperAdmin && (
-              <section className="card" style={{ marginBottom: 16, padding: 16, background: '#0d1117', border: '1px solid #21262d', borderRadius: 12, display: 'grid', gap: 10 }}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <strong style={{ fontSize: 13 }}>Your @username:</strong>
-                    <input value={myUsername} onChange={(e) => setMyUsername(e.target.value)} placeholder="e.g. habu_dev" style={{ width: 150 }} />
-                    <button
-                      className="outline"
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          const saved = await claimUsername(user.uid, user.email || '', user.displayName || '', myUsername)
-                          setMyUsername(saved)
-                          setToast('Username @' + saved + ' saved!')
-                        } catch (err) {
-                          setToast(err instanceof Error ? err.message : 'Could not save username.')
-                        }
-                      }}
-                    >
-                      Save Username
-                    </button>
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <input value={friendUsernameDraft} onChange={(e) => setFriendUsernameDraft(e.target.value)} placeholder="Add friend @username" style={{ width: 165 }} />
-                    <button
-                      className="outline"
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          const uname = await sendFriendRequestByUsername({ uid: user.uid, displayName: user.displayName || '', email: user.email || '', username: myUsername }, friendUsernameDraft)
-                          setToast('Friend request sent to @' + uname)
-                          setFriendUsernameDraft('')
-                        } catch (err) {
-                          setToast(err instanceof Error ? err.message : 'Could not send friend request.')
-                        }
-                      }}
-                    >
-                      Add Friend
-                    </button>
-                  </div>
-                </div>
-                {friendRequests.length > 0 && (
-                  <div style={{ display: 'grid', gap: 6, borderTop: '1px solid #21262d', paddingTop: 8 }}>
-                    <strong style={{ fontSize: 13 }}>Friend Requests</strong>
-                    {friendRequests.map((fr) => (
-                      <div key={fr.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontSize: 13 }}>{fr.fromUserName} {fr.fromUsername ? '(@' + fr.fromUsername + ')' : ''}</span>
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button className="primary" type="button" onClick={() => respondToFriendRequest(fr.id, true)}>Accept</button>
-                          <button className="outline" type="button" onClick={() => respondToFriendRequest(fr.id, false)}>Decline</button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            )}            {page === 'Dashboard' && isFirebaseConfigured && user && !isSuperAdmin && friends.length > 0 && (
-              <section className="card" style={{ marginBottom: 16, padding: 14, background: '#0d1117', border: '1px solid #21262d', borderRadius: 12, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                <strong style={{ fontSize: 13 }}>Friends ({friends.length}):</strong>
-                {friends.map((f) => (
-                  <span key={f.uid} className="pill" style={{ fontSize: 12 }}>
-                    {f.name}{f.username ? ' (@' + f.username + ')' : ''}
-                  </span>
-                ))}
-              </section>
-            )}            {page === 'Dashboard' && isFirebaseConfigured && user && !isSuperAdmin && teams.length > 0 && activeTeam?.id && (activeTeam.role === 'leader' || activeTeam.role === 'co-leader') && (
-              <section className="card" style={{ marginBottom: 16, padding: 16, background: '#0d1117', border: '1px solid #21262d', borderRadius: 12, display: 'grid', gap: 10 }}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-                  <div>
-                    <strong style={{ fontSize: 14 }}>Team Invite &amp; Join Requests</strong>
-                    <div className="muted" style={{ fontSize: 12 }}>Invite Code: <code>{activeTeam.id}</code></div>
-                  </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                    <input
-                      value={inviteUsernameDraft}
-                      onChange={(e) => setInviteUsernameDraft(e.target.value)}
-                      placeholder="Invite by @username"
-                      style={{ minWidth: 160 }}
-                    />
-                    <button
-                      className="primary"
-                      type="button"
-                      onClick={async () => {
-                        if (!inviteUsernameDraft.trim() || !user) return
-                        try {
-                          const uname = await sendTeamInviteByUsername(activeTeam.id, activeTeam.name, { uid: user.uid, displayName: user.displayName || '', email: user.email || '' }, inviteUsernameDraft)
-                          setToast('Direct invite sent to @' + uname)
-                          setInviteUsernameDraft('')
-                        } catch (err) {
-                          setToast(err instanceof Error ? err.message : 'Could not send invite.')
-                        }
-                      }}
-                    >
-                      Send Invite
-                    </button>
-                    <button
-                      className="outline"
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(window.location.origin + '/?join=' + activeTeam.id)
-                        setToast('Invite link copied!')
-                      }}
-                    >
-                      Copy Invite Link
-                    </button>
-                  </div>
-                </div>
-                {joinRequests.length > 0 && (
-                  <div style={{ display: 'grid', gap: 8, borderTop: '1px solid #21262d', paddingTop: 10 }}>
-                    {joinRequests.map((req) => (
-                      <div key={req.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-                        <div>
-                          <strong style={{ fontSize: 13 }}>{req.userName}</strong>{' '}
-                          <span className="muted" style={{ fontSize: 12 }}>({req.userEmail})</span>
-                        </div>
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button className="primary" type="button" onClick={() => respondToJoinRequest(req.id, req.teamId, req.userId, true)}>Approve</button>
-                          <button className="outline" type="button" onClick={() => respondToJoinRequest(req.id, req.teamId, req.userId, false)}>Reject</button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </section>
             )}
             {isFirebaseConfigured && user && !isSuperAdmin && teams.length === 0 && page !== 'Explore' ? (
@@ -1679,7 +1659,102 @@ export function App() {
                 )}
               </>
             )}
-          </main>
+                    </main>
+      {showInviteModal && isFirebaseConfigured && user && !isSuperAdmin && activeTeam?.id && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(6px)', zIndex: 1200, display: 'grid', placeItems: 'center', padding: 20 }} onClick={() => setShowInviteModal(false)}>
+          <div className="card" style={{ width: 'min(100%, 520px)', padding: 24, display: 'grid', gap: 16 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: 18 }}>Invite &amp; Join Requests</h2>
+                <div className="muted" style={{ fontSize: 12 }}>Team Code: <code>{activeTeam.id}</code></div>
+              </div>
+              <button className="outline" type="button" onClick={() => setShowInviteModal(false)}>Close</button>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <input value={inviteUsernameDraft} onChange={(e) => setInviteUsernameDraft(e.target.value)} placeholder="Invite by @username" style={{ flex: 1, minWidth: 180 }} />
+              <button
+                className="primary"
+                type="button"
+                onClick={async () => {
+                  if (!inviteUsernameDraft.trim() || !user) return
+                  try {
+                    const uname = await sendTeamInviteByUsername(activeTeam.id, activeTeam.name, { uid: user.uid, displayName: user.displayName || '', email: user.email || '' }, inviteUsernameDraft)
+                    setToast('Direct invite sent to @' + uname)
+                    setInviteUsernameDraft('')
+                  } catch (err) {
+                    setToast(err instanceof Error ? err.message : 'Could not send invite.')
+                  }
+                }}
+              >
+                Send Invite
+              </button>
+              <button className="outline" type="button" onClick={() => { navigator.clipboard?.writeText(window.location.origin + '/?join=' + activeTeam.id); setToast('Invite link copied!') }}>Copy Link</button>
+            </div>
+            {joinRequests.length > 0 ? (
+              <div style={{ display: 'grid', gap: 8, borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 12 }}>
+                <strong style={{ fontSize: 13 }}>Pending Join Requests ({joinRequests.length})</strong>
+                {joinRequests.map((req) => (
+                  <div key={req.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                    <div><strong style={{ fontSize: 13 }}>{req.userName}</strong> <span className="muted" style={{ fontSize: 12 }}>({req.userEmail})</span></div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button className="primary" type="button" onClick={() => respondToJoinRequest(req.id, req.teamId, req.userId, true)}>Approve</button>
+                      <button className="outline" type="button" onClick={() => respondToJoinRequest(req.id, req.teamId, req.userId, false)}>Reject</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="muted" style={{ margin: 0, fontSize: 13 }}>No pending join requests right now.</p>
+            )}
+          </div>
+        </div>
+      )}
+      {showProfileModal && isFirebaseConfigured && user && !isSuperAdmin && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(6px)', zIndex: 1200, display: 'grid', placeItems: 'center', padding: 20 }} onClick={() => setShowProfileModal(false)}>
+          <div className="card" style={{ width: 'min(100%, 520px)', padding: 24, display: 'grid', gap: 16 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h2 style={{ margin: 0, fontSize: 18 }}>Profile, @Username &amp; Friends</h2>
+              <button className="outline" type="button" onClick={() => setShowProfileModal(false)}>Close</button>
+            </div>
+            <div style={{ display: 'grid', gap: 8 }}>
+              <label style={{ fontSize: 13, fontWeight: 600 }}>Your Unique @username</label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input value={myUsername} onChange={(e) => setMyUsername(e.target.value)} placeholder="e.g. habu_dev" style={{ flex: 1 }} />
+                <button className="primary" type="button" onClick={async () => { try { const saved = await claimUsername(user!.uid, user!.email || '', user!.displayName || '', myUsername); setMyUsername(saved); setToast('Username @' + saved + ' saved!') } catch (err) { setToast(err instanceof Error ? err.message : 'Could not save username.') } }}>Save</button>
+              </div>
+            </div>
+            <div style={{ display: 'grid', gap: 8 }}>
+              <label style={{ fontSize: 13, fontWeight: 600 }}>Add Friend by @username</label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input value={friendUsernameDraft} onChange={(e) => setFriendUsernameDraft(e.target.value)} placeholder="Enter @username" style={{ flex: 1 }} />
+                <button className="outline" type="button" onClick={async () => { try { const uname = await sendFriendRequestByUsername({ uid: user!.uid, displayName: user!.displayName || '', email: user!.email || '', username: myUsername }, friendUsernameDraft); setToast('Friend request sent to @' + uname); setFriendUsernameDraft('') } catch (err) { setToast(err instanceof Error ? err.message : 'Could not send friend request.') } }}>Add Friend</button>
+              </div>
+            </div>
+            {friendRequests.length > 0 && (
+              <div style={{ display: 'grid', gap: 8, borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 12 }}>
+                <strong style={{ fontSize: 13 }}>Friend Requests ({friendRequests.length})</strong>
+                {friendRequests.map((fr) => (
+                  <div key={fr.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: 13 }}>{fr.fromUserName} {fr.fromUsername ? '(@' + fr.fromUsername + ')' : ''}</span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button className="primary" type="button" onClick={() => respondToFriendRequest(fr.id, true)}>Accept</button>
+                      <button className="outline" type="button" onClick={() => respondToFriendRequest(fr.id, false)}>Decline</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {friends.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 12 }}>
+                <strong style={{ fontSize: 13 }}>Friends ({friends.length}):</strong>
+                {friends.map((f) => (
+                  <span key={f.uid} className="pill">{f.name}{f.username ? ' (@' + f.username + ')' : ''}</span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
           {/* 4. Optional Right Member Panel */}
           {showMembers && (
