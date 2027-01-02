@@ -996,7 +996,7 @@ export function App() {
             We sent a verification link to <strong>{user.email}</strong>. Please verify your email to continue.
           </p>
           <button className="primary" type="button" onClick={async () => { await user.reload(); if (auth?.currentUser?.emailVerified) { window.location.reload() } else { setToast('Email not verified yet. Check your inbox or spam.') } }}>
-            I&apos;ve Verified — Continue
+            I&apos;ve Verified - Continue
           </button>
           <button className="outline" type="button" onClick={async () => { try { await sendEmailVerification(user); setToast('Verification email resent!') } catch { setToast('Please wait a moment before resending.') } }}>
             Resend Verification Email
@@ -1411,7 +1411,7 @@ export function App() {
                     <form onSubmit={saveTeam} style={{ display: 'grid', gap: 12 }}>
                       <input required value={teamNameDraft} onChange={(e) => setTeamNameDraft(e.target.value)} placeholder="Workspace name" />
                       <WorkspaceTemplatePicker value={templateDraft} seed={seedDraft} onChange={setTemplateDraft} onSeedChange={setSeedDraft} />
-                      <button className="primary" type="submit" disabled={creatingTeam}>{creatingTeam ? 'Creating…' : 'Create workspace'}</button>
+                      <button className="primary" type="submit" disabled={creatingTeam}>{creatingTeam ? 'Creating-' : 'Create workspace'}</button>
                     </form>
                   </section>
                   <section className="card" style={{ padding: 24, display: 'grid', gap: 14, alignContent: 'start', background: '#0d1117', border: '1px solid #21262d', borderRadius: 14 }}>
