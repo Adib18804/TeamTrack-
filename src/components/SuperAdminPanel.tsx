@@ -1616,10 +1616,10 @@ export function SuperAdminPanel({
             {(() => {
               const userMap = new Map(liveUsers.map((u) => [u.uid, u]))
               const fmt = (uid: string) => { const u = userMap.get(uid); return u ? `${u.name} (${u.email})` : uid }
-              const leaders = Object.entries(modalTeam.roles).filter(([, r]) => r === 'leader').map(([uid]) => uid)
+              const leaders = Object.entries(modalTeam.roles || {}).filter(([, r]) => r === 'leader').map(([uid]) => uid)
               if (modalTeam.createdBy && !leaders.includes(modalTeam.createdBy)) leaders.unshift(modalTeam.createdBy)
-              const coLeaders = Object.entries(modalTeam.roles).filter(([, r]) => r === 'co-leader').map(([uid]) => uid)
-              const members = modalTeam.members.filter((uid) => !leaders.includes(uid) && !coLeaders.includes(uid))
+              const coLeaders = Object.entries(modalTeam.roles || {}).filter(([, r]) => r === 'co-leader').map(([uid]) => uid)
+              const members = (modalTeam.members || []).filter((uid) => !leaders.includes(uid) && !coLeaders.includes(uid))
               return (
                 <div style={{ display: 'grid', gap: 10 }}>
                   <div><strong>Team Leader:</strong> <span className="pill">{leaders.map(fmt).join(', ') || 'None'}</span></div>
