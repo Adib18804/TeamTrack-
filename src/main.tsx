@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { SuperAdminPanel } from './components/SuperAdminPanel'
+import { SuperAdminPanel, type AdminTab } from './components/SuperAdminPanel'
 import { SupportReportModal } from './components/SupportReportModal'
 import {
   appendAuditLog,
@@ -126,6 +126,7 @@ export function App() {
   const [items, setItems] = useState<WorkspaceItem[]>([])
   const [modal, setModal] = useState<'create' | 'search' | 'team' | 'auth' | null>(null)
   const [showTeamMenu, setShowTeamMenu] = useState(false)
+  const [adminTab, setAdminTab] = useState<AdminTab>('overview')
   const [showProfileMenu, setShowProfileMenu] = useState(false)
   const [authMode, setAuthMode] = useState<'signin' | 'register'>('signin')
   const [authAccountType, setAuthAccountType] = useState<'personal' | 'club'>('personal')
@@ -873,7 +874,83 @@ export function App() {
             </>
           )}
 
-          <div className="nav-label">SYSTEM</div>
+          {isSuperAdmin && user ? (
+            <>
+              <div className="nav-label">GOVERNANCE</div>
+              <nav>
+                {(
+                  [
+                    ['overview', 'Overview & Health', Activity],
+                    ['clubs', 'Club Management', Shield],
+                    ['teams', 'Teams', Users],
+                    ['users', 'Users', Users],
+                  ] as const
+                ).map(([key, label, Icon]) => (
+                  <button
+                    key={key}
+                    className={'channel-item ' + (page === 'Admin' && adminTab === key ? 'active' : '')}
+                    onClick={() => {
+                      setAdminTab(key)
+                      navigate('Admin')
+                    }}
+                  >
+                    <Icon size={17} />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </nav>
+
+              <div className="nav-label">MODERATION & SUPPORT</div>
+              <nav>
+                {(
+                  [
+                    ['reports', 'Reports & Support', AlertCircle],
+                    ['channels', 'Channels & Feed', MessageSquare],
+                    ['logs', 'Audit Logs', FileText],
+                  ] as const
+                ).map(([key, label, Icon]) => (
+                  <button
+                    key={key}
+                    className={'channel-item ' + (page === 'Admin' && adminTab === key ? 'active' : '')}
+                    onClick={() => {
+                      setAdminTab(key)
+                      navigate('Admin')
+                    }}
+                  >
+                    <Icon size={17} />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </nav>
+
+              <div className="nav-label">OPERATIONS & BUSINESS</div>
+              <nav>
+                {(
+                  [
+                    ['billing', 'Billing & Revenue', Layers3],
+                    ['operations', 'Ops & Security', Shield],
+                    ['compliance', 'Compliance & Growth', Compass],
+                    ['controls', 'Controls & Flags', Shield],
+                  ] as const
+                ).map(([key, label, Icon]) => (
+                  <button
+                    key={key}
+                    className={'channel-item ' + (page === 'Admin' && adminTab === key ? 'active' : '')}
+                    onClick={() => {
+                      setAdminTab(key)
+                      navigate('Admin')
+                    }}
+                  >
+                    <Icon size={17} />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </nav>
+            </>
+          ) : (
+            <div className="nav-label">SYSTEM</div>
+          )}
+          {!(isSuperAdmin && user) && (
           <nav>
             {isSuperAdmin && (
               <button
@@ -892,6 +969,7 @@ export function App() {
               <span>Report / Support</span>
             </button>
           </nav>
+          )}
         </div>
       </aside>
 
@@ -1181,6 +1259,8 @@ export function App() {
                 </div>
                 <SuperAdminPanel
                   adminEmail={user?.email || adminEmail || 'System Admin'}
+                  activeTab={adminTab}
+                  onTabChange={setAdminTab}
                   teams={teams.map((t) => ({
                     id: t.id,
                     name: t.name,

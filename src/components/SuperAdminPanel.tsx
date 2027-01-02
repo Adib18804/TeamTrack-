@@ -48,10 +48,13 @@ interface SuperAdminPanelProps {
   onDeleteTeam: (teamId: string) => void
   onRemoveMemberFromTeam: (teamId: string, memberEmailOrName: string) => void
   onToast: (msg: string) => void
+  activeTab?: AdminTab
+  onTabChange?: (tab: AdminTab) => void
 }
 
-type AdminTab =
+export type AdminTab =
   | 'overview'
+  | 'clubs'
   | 'teams'
   | 'channels'
   | 'users'
@@ -62,6 +65,52 @@ type AdminTab =
   | 'controls'
   | 'logs'
 
+interface ManagedClub {
+  id: string
+  name: string
+  university: string
+  presidentEmail: string
+  status: 'verified' | 'pending' | 'frozen'
+  badges: string[]
+  issueNote?: string
+}
+
+const INITIAL_MANAGED_CLUBS: ManagedClub[] = [
+  {
+    id: 'club-diu-cpc',
+    name: 'DIU Computer & Programming Club',
+    university: 'DIU',
+    presidentEmail: 'president@diucpc.org',
+    status: 'verified',
+    badges: ['🏆 Hackathon Champion', '💻 Coding Contest Host', '🌟 500+ Members'],
+  },
+  {
+    id: 'club-buet-robotics',
+    name: 'BUET Robotics Society',
+    university: 'BUET',
+    presidentEmail: 'lead@buetrobotics.org',
+    status: 'verified',
+    badges: ['🔬 Top Research Club'],
+  },
+  {
+    id: 'club-nsu-esports',
+    name: 'NSU Esports & Gaming Guild',
+    university: 'NSU',
+    presidentEmail: 'captain@nsuesports.org',
+    status: 'pending',
+    badges: ['🎮 Esports Winner'],
+    issueNote: 'Pending official university domain verification',
+  },
+]
+
+const AVAILABLE_CLUB_BADGES = [
+  '🏆 Hackathon Champion',
+  '💻 Coding Contest Host',
+  '🔬 Top Research Club',
+  '🎮 Esports Winner',
+  '🌟 500+ Members',
+]
+
 export function SuperAdminPanel({
   adminEmail,
   teams,
@@ -70,8 +119,17 @@ export function SuperAdminPanel({
   onDeleteTeam,
   onRemoveMemberFromTeam,
   onToast,
+  activeTab,
+  onTabChange,
 }: SuperAdminPanelProps) {
-  const [tab, setTab] = useState<AdminTab>('overview')
+  const [internalTab, setInternalTab] = useState<AdminTab>('overview')
+  const tab = activeTab ?? internalTab
+  const setTab = (next: AdminTab) => {
+    setInternalTab(next)
+    onTabChange?.(next)
+  }
+  const [managedClubs, setManagedClubs] = useState<ManagedClub[]>(INITIAL_MANAGED_CLUBS)
+  const [clubSearch, setClubSearch] = useState('')
   const [search, setSearch] = useState('')
   const [inspectTeamId, setInspectTeamId] = useState<string | null>(null)
   const [announcementDraft, setAnnouncementDraft] = useState(state.announcement.message)
@@ -405,12 +463,14 @@ export function SuperAdminPanel({
         </div>
       </div>
 
-      {/* Navigation Tabs */}
+      {/* Navigation Tabs (shown only when not controlled by sidebar) */}
+      {!activeTab && (
       <div className="sa-tabs-bar">
         <div className="sa-tabs">
           {(
             [
               ['overview', 'Overview & Health', Activity],
+              ['clubs', `Club Management (${managedClubs.length})`, ShieldCheck],
               ['teams', `Teams (${teams.length})`, Users],
               ['channels', `Channels (${allChannels.length})`, Hash],
               ['users', `Users (${state.users.length})`, ShieldAlert],
@@ -445,10 +505,28 @@ export function SuperAdminPanel({
           </div>
         )}
       </div>
+      )}
 
       {/* OVERVIEW TAB */}
       {tab === 'overview' && (
         <div className="sa-wrap">
+          {/* Quick Action Queue */}
+          <div className="sa-panel" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div>
+              <h3 className="sa-panel-title" style={{ marginBottom: 4 }}>Quick Action Queue</h3>
+              <p className="sa-panel-sub">
+                {managedClubs.filter((c) => c.status === 'pending').length} pending club verification(s) · {openReportsCount} open report(s) · {state.users.filter((u) => u.status === 'Suspended' || u.status === 'Banned').length} restricted user(s)
+              </p>
+            </div>
+            <div className="sa-actions-row">
+              <button className="sa-btn primary" onClick={() => setTab('clubs')}>
+                <ShieldCheck size={14} /> Review Clubs ({managedClubs.filter((c) => c.status === 'pending').length})
+              </button>
+              <button className="sa-btn" onClick={() => setTab('reports')}>
+                <Flag size={14} /> Open Reports ({openReportsCount})
+              </button>
+            </div>
+          </div>
           <div className="sa-stats-grid">
             <div className="sa-card">
               <div className="sa-card-label">Total Teams</div>
@@ -791,6 +869,180 @@ export function SuperAdminPanel({
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CLUB MANAGEMENT TAB */}
+      {tab === 'clubs' && (
+        <div className="sa-wrap">
+          <div className="sa-panel">
+            <div className="sa-row-between" style={{ marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+              <div>
+                <h3 className="sa-panel-title">University Club Management</h3>
+                <p className="sa-panel-sub">
+                  Verify official campus clubs, assign or revoke achievement badges, resolve club disputes, and freeze spam clubs.
+                </p>
+              </div>
+              <div className="sa-search-box" style={{ minWidth: 240 }}>
+                <Search size={14} className="sa-search-icon" />
+                <input
+                  value={clubSearch}
+                  onChange={(e) => setClubSearch(e.target.value)}
+                  placeholder="Search club or university..."
+                  className="sa-input with-icon"
+                />
+              </div>
+            </div>
+
+            <div className="sa-list">
+              {managedClubs
+                .filter(
+                  (c) =>
+                    !clubSearch.trim() ||
+                    c.name.toLowerCase().includes(clubSearch.toLowerCase()) ||
+                    c.university.toLowerCase().includes(clubSearch.toLowerCase())
+                )
+                .map((club) => (
+                  <div key={club.id} className="sa-list-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 12 }}>
+                    <div className="sa-row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <strong style={{ fontSize: 15 }}>{club.name}</strong>
+                          <span className="sa-badge">{club.university}</span>
+                          <span
+                            className="sa-badge"
+                            style={{
+                              background:
+                                club.status === 'verified'
+                                  ? 'rgba(16,185,129,0.15)'
+                                  : club.status === 'pending'
+                                  ? 'rgba(245,158,11,0.15)'
+                                  : 'rgba(239,68,68,0.15)',
+                              color:
+                                club.status === 'verified'
+                                  ? '#34d399'
+                                  : club.status === 'pending'
+                                  ? '#fbbf24'
+                                  : '#f87171',
+                            }}
+                          >
+                            {club.status.toUpperCase()}
+                          </span>
+                        </div>
+                        <small style={{ color: 'var(--text-muted)' }}>
+                          President / Lead: {club.presidentEmail}
+                          {club.issueNote ? ` · Note: ${club.issueNote}` : ''}
+                        </small>
+                      </div>
+
+                      <div className="sa-actions-row">
+                        {club.status !== 'verified' && (
+                          <button
+                            className="sa-btn primary"
+                            onClick={() => {
+                              setManagedClubs((prev) =>
+                                prev.map((item) =>
+                                  item.id === club.id
+                                    ? { ...item, status: 'verified', issueNote: undefined }
+                                    : item
+                                )
+                              )
+                              onUpdateState(
+                                appendAuditLog(state, actor, 'CLUB_VERIFIED', club.name, `Verified club ${club.name}`)
+                              )
+                              onToast(`Verified ${club.name}`)
+                            }}
+                          >
+                            <CheckCircle2 size={14} /> Verify Club
+                          </button>
+                        )}
+                        {club.status !== 'frozen' ? (
+                          <button
+                            className="sa-btn danger"
+                            onClick={() => {
+                              setManagedClubs((prev) =>
+                                prev.map((item) =>
+                                  item.id === club.id
+                                    ? { ...item, status: 'frozen', issueNote: 'Frozen by System Admin' }
+                                    : item
+                                )
+                              )
+                              onUpdateState(
+                                appendAuditLog(state, actor, 'CLUB_FROZEN', club.name, `Froze club ${club.name}`)
+                              )
+                              onToast(`Froze ${club.name}`)
+                            }}
+                          >
+                            <Ban size={14} /> Freeze
+                          </button>
+                        ) : (
+                          <button
+                            className="sa-btn"
+                            onClick={() => {
+                              setManagedClubs((prev) =>
+                                prev.map((item) =>
+                                  item.id === club.id
+                                    ? { ...item, status: 'verified', issueNote: undefined }
+                                    : item
+                                )
+                              )
+                              onUpdateState(
+                                appendAuditLog(state, actor, 'CLUB_UNFROZEN', club.name, `Unfroze club ${club.name}`)
+                              )
+                              onToast(`Unfroze ${club.name}`)
+                            }}
+                          >
+                            Restore
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Badges Assignment */}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                      <small style={{ color: 'var(--text-muted)', marginRight: 4 }}>Badges:</small>
+                      {AVAILABLE_CLUB_BADGES.map((badge) => {
+                        const hasBadge = club.badges.includes(badge)
+                        return (
+                          <button
+                            key={badge}
+                            type="button"
+                            className={'sa-btn ' + (hasBadge ? 'primary' : '')}
+                            style={{ padding: '4px 10px', fontSize: 12 }}
+                            onClick={() => {
+                              setManagedClubs((prev) =>
+                                prev.map((item) =>
+                                  item.id === club.id
+                                    ? {
+                                        ...item,
+                                        badges: hasBadge
+                                          ? item.badges.filter((b) => b !== badge)
+                                          : [...item.badges, badge],
+                                      }
+                                    : item
+                                )
+                              )
+                              onUpdateState(
+                                appendAuditLog(
+                                  state,
+                                  actor,
+                                  hasBadge ? 'CLUB_BADGE_REVOKED' : 'CLUB_BADGE_GRANTED',
+                                  club.name,
+                                  `${hasBadge ? 'Revoked' : 'Granted'} "${badge}" for ${club.name}`
+                                )
+                              )
+                              onToast(`${hasBadge ? 'Removed' : 'Added'} ${badge}`)
+                            }}
+                          >
+                            {badge} {hasBadge ? '✓' : '+'}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ))}
             </div>
           </div>
         </div>
