@@ -235,6 +235,7 @@ export function App() {
     () => teams.find((t) => t.id === activeTeamId) || teams[0] || DEFAULT_TEAMS[0],
     [teams, activeTeamId]
   )
+  useEffect(() => { if (!isFirebaseConfigured || !user || isSuperAdmin || !activeTeam?.id || (activeTeam.role !== 'leader' && activeTeam.role !== 'co-leader')) { setJoinRequests([]); return } return subscribeTeamJoinRequests(activeTeam.id, setJoinRequests) }, [user?.uid, isSuperAdmin, activeTeam?.id, activeTeam?.role])
 
   useEffect(() => {
     localStorage.setItem('teamtracks-entered-workspace', String(enteredWorkspace))
@@ -848,7 +849,6 @@ export function App() {
     )
   }
 
-  useEffect(() => { if (!isFirebaseConfigured || !user || isSuperAdmin || !activeTeam?.id || (activeTeam.role !== 'leader' && activeTeam.role !== 'co-leader')) { setJoinRequests([]); return } return subscribeTeamJoinRequests(activeTeam.id, setJoinRequests) }, [user?.uid, isSuperAdmin, activeTeam?.id, activeTeam?.role])
   if (isFirebaseConfigured && user && !isSuperAdmin && teamsLoadedFor !== user.uid) {
     return <div className="loading-panel" role="status">Loading your workspaces…</div>
   }
