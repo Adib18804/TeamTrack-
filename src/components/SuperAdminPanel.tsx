@@ -1618,55 +1618,14 @@ export function SuperAdminPanel({
               <button className="outline" type="button" onClick={() => setModalTeam(null)}>Close</button>
             </div>
 
-            <div style={{ display: 'grid', gap: 12, padding: 14, borderRadius: 12, background: 'rgba(255,255,255,0.025)', border: '1px solid rgba(255,255,255,0.08)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                <strong style={{ fontSize: 13.5 }}>Team Leader</strong>
-                <span className="pill" style={{ background: 'rgba(16,185,129,0.16)', color: '#6ee7b7', borderColor: 'rgba(16,185,129,0.35)' }}>
-                  {(() => {
-                    const u = liveUsers.find((x) => x.uid === modalTeam.createdBy)
-                    return u ? `${u.name} (${u.email})` : (modalTeam.createdBy || 'None')
-                  })()}
-                </span>
-              </div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <select
-                  id="sa-assign-leader-select"
-                  defaultValue={modalTeam.createdBy || ''}
-                  style={{ flex: 1, minWidth: 200, padding: '7px 10px', borderRadius: 8, background: 'rgba(15,23,42,0.85)', color: '#f8fafc', border: '1px solid rgba(255,255,255,0.12)', fontSize: 12.5 }}
-                >
-                  <option value="" disabled>Select user to assign as Team Leader...</option>
-                  {liveUsers.map((u) => (
-                    <option key={u.uid} value={u.uid}>{u.name} ({u.email})</option>
-                  ))}
-                </select>
-                <button
-                  className="primary"
-                  type="button"
-                  style={{ padding: '7px 12px', fontSize: 12.5 }}
-                  onClick={async () => {
-                    const sel = document.getElementById('sa-assign-leader-select') as HTMLSelectElement | null
-                    const newLeaderUid = sel?.value
-                    if (!newLeaderUid || newLeaderUid === modalTeam.createdBy) return
-                    const { arrayUnion, doc, updateDoc } = await import('firebase/firestore')
-                    const { db } = await import('../lib/firebase')
-                    if (!db) return
-                    const updatedRoles: Record<string, string> = { ...(modalTeam.roles || {}) }
-                    if (modalTeam.createdBy) updatedRoles[modalTeam.createdBy] = 'member'
-                    updatedRoles[newLeaderUid] = 'leader'
-                    await updateDoc(doc(db, 'teams', modalTeam.id), {
-                      createdBy: newLeaderUid,
-                      roles: updatedRoles,
-                      members: arrayUnion(newLeaderUid),
-                    })
-                    const nextMembers = (modalTeam.members || []).includes(newLeaderUid)
-                      ? (modalTeam.members || [])
-                      : [...(modalTeam.members || []), newLeaderUid]
-                    setModalTeam({ ...modalTeam, createdBy: newLeaderUid, roles: updatedRoles, members: nextMembers })
-                  }}
-                >
-                  Change Leader
-                </button>
-              </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '10px 14px', borderRadius: 12, background: 'rgba(255,255,255,0.025)', border: '1px solid rgba(255,255,255,0.08)' }}>
+              <strong style={{ fontSize: 13.5 }}>Team Leader</strong>
+              <span className="pill" style={{ background: 'rgba(16,185,129,0.16)', color: '#6ee7b7', borderColor: 'rgba(16,185,129,0.35)' }}>
+                {(() => {
+                  const u = liveUsers.find((x) => x.uid === modalTeam.createdBy)
+                  return u ? `${u.name} (${u.email})` : (modalTeam.createdBy || 'None')
+                })()}
+              </span>
             </div>
 
             <div>
@@ -1758,46 +1717,6 @@ export function SuperAdminPanel({
                     )
                   })
                 )}
-              </div>
-
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}>
-                <select
-                  id="sa-add-member-select"
-                  defaultValue=""
-                  style={{ flex: 1, minWidth: 200, padding: '7px 10px', borderRadius: 8, background: 'rgba(15,23,42,0.85)', color: '#f8fafc', border: '1px solid rgba(255,255,255,0.12)', fontSize: 12.5 }}
-                >
-                  <option value="" disabled>Add a user to this team...</option>
-                  {liveUsers
-                    .filter((u) => !(modalTeam.members || []).includes(u.uid))
-                    .map((u) => (
-                      <option key={u.uid} value={u.uid}>{u.name} ({u.email})</option>
-                    ))}
-                </select>
-                <button
-                  className="outline"
-                  type="button"
-                  style={{ padding: '7px 12px', fontSize: 12.5 }}
-                  onClick={async () => {
-                    const sel = document.getElementById('sa-add-member-select') as HTMLSelectElement | null
-                    const newUid = sel?.value
-                    if (!newUid) return
-                    const { arrayUnion, doc, updateDoc } = await import('firebase/firestore')
-                    const { db } = await import('../lib/firebase')
-                    if (!db) return
-                    const updatedRoles: Record<string, string> = { ...(modalTeam.roles || {}), [newUid]: 'member' }
-                    await updateDoc(doc(db, 'teams', modalTeam.id), {
-                      members: arrayUnion(newUid),
-                      [`roles.${newUid}`]: 'member',
-                    })
-                    setModalTeam({
-                      ...modalTeam,
-                      members: [...(modalTeam.members || []), newUid],
-                      roles: updatedRoles,
-                    })
-                  }}
-                >
-                  + Add Member
-                </button>
               </div>
             </div>
 
