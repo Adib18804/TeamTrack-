@@ -71,7 +71,46 @@ export interface TeamAdminMeta {
   suspendedReason?: string
 }
 
+export interface ManagedClub {
+  id: string
+  name: string
+  university: string
+  presidentEmail: string
+  status: 'verified' | 'pending' | 'frozen'
+  badges: string[]
+  issueNote?: string
+}
+
+export const INITIAL_MANAGED_CLUBS: ManagedClub[] = [
+  {
+    id: 'club-diu-cpc',
+    name: 'DIU Computer & Programming Club',
+    university: 'DIU',
+    presidentEmail: 'president@diucpc.org',
+    status: 'verified',
+    badges: ['🏆 Hackathon Champion', '💻 Coding Contest Host', '🌟 500+ Members'],
+  },
+  {
+    id: 'club-buet-robotics',
+    name: 'BUET Robotics Society',
+    university: 'BUET',
+    presidentEmail: 'lead@buetrobotics.org',
+    status: 'verified',
+    badges: ['🔬 Top Research Club'],
+  },
+  {
+    id: 'club-nsu-esports',
+    name: 'NSU Esports & Gaming Guild',
+    university: 'NSU',
+    presidentEmail: 'captain@nsuesports.org',
+    status: 'pending',
+    badges: ['🎮 Esports Winner'],
+    issueNote: 'Pending official university domain verification',
+  },
+]
+
 export interface SuperAdminState {
+  clubs?: ManagedClub[]
   teamMeta: Record<string, TeamAdminMeta>
   users: AdminUserRecord[]
   reports: AdminReportTicket[]

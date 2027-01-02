@@ -23,6 +23,8 @@ import {
 import {
   appendAuditLog,
   getTeamMeta,
+  INITIAL_MANAGED_CLUBS,
+  ManagedClub,
   ReportStatus,
   SuperAdminState,
   TeamPlan,
@@ -65,44 +67,6 @@ export type AdminTab =
   | 'controls'
   | 'logs'
 
-interface ManagedClub {
-  id: string
-  name: string
-  university: string
-  presidentEmail: string
-  status: 'verified' | 'pending' | 'frozen'
-  badges: string[]
-  issueNote?: string
-}
-
-const INITIAL_MANAGED_CLUBS: ManagedClub[] = [
-  {
-    id: 'club-diu-cpc',
-    name: 'DIU Computer & Programming Club',
-    university: 'DIU',
-    presidentEmail: 'president@diucpc.org',
-    status: 'verified',
-    badges: ['🏆 Hackathon Champion', '💻 Coding Contest Host', '🌟 500+ Members'],
-  },
-  {
-    id: 'club-buet-robotics',
-    name: 'BUET Robotics Society',
-    university: 'BUET',
-    presidentEmail: 'lead@buetrobotics.org',
-    status: 'verified',
-    badges: ['🔬 Top Research Club'],
-  },
-  {
-    id: 'club-nsu-esports',
-    name: 'NSU Esports & Gaming Guild',
-    university: 'NSU',
-    presidentEmail: 'captain@nsuesports.org',
-    status: 'pending',
-    badges: ['🎮 Esports Winner'],
-    issueNote: 'Pending official university domain verification',
-  },
-]
-
 const AVAILABLE_CLUB_BADGES = [
   '🏆 Hackathon Champion',
   '💻 Coding Contest Host',
@@ -128,7 +92,17 @@ export function SuperAdminPanel({
     setInternalTab(next)
     onTabChange?.(next)
   }
-  const [managedClubs, setManagedClubs] = useState<ManagedClub[]>(INITIAL_MANAGED_CLUBS)
+  const managedClubs = state.clubs ?? INITIAL_MANAGED_CLUBS
+  const updateClubs = (
+    updater: (prev: ManagedClub[]) => ManagedClub[],
+    action: string,
+    target: string,
+    reason: string
+  ) => {
+    const nextClubs = updater(managedClubs)
+    const nextState = appendAuditLog({ ...state, clubs: nextClubs }, actor, action, target, reason)
+    onUpdateState(nextState)
+  }
   const [clubSearch, setClubSearch] = useState('')
   const [search, setSearch] = useState('')
   const [inspectTeamId, setInspectTeamId] = useState<string | null>(null)
@@ -942,15 +916,16 @@ export function SuperAdminPanel({
                           <button
                             className="sa-btn primary"
                             onClick={() => {
-                              setManagedClubs((prev) =>
-                                prev.map((item) =>
-                                  item.id === club.id
-                                    ? { ...item, status: 'verified', issueNote: undefined }
-                                    : item
-                                )
-                              )
-                              onUpdateState(
-                                appendAuditLog(state, actor, 'CLUB_VERIFIED', club.name, `Verified club ${club.name}`)
+                              updateClubs(
+                                (prev) =>
+                                  prev.map((item) =>
+                                    item.id === club.id
+                                      ? { ...item, status: 'verified', issueNote: undefined }
+                                      : item
+                                  ),
+                                'CLUB_VERIFIED',
+                                club.name,
+                                `Verified club ${club.name}`
                               )
                               onToast(`Verified ${club.name}`)
                             }}
@@ -962,15 +937,16 @@ export function SuperAdminPanel({
                           <button
                             className="sa-btn danger"
                             onClick={() => {
-                              setManagedClubs((prev) =>
-                                prev.map((item) =>
-                                  item.id === club.id
-                                    ? { ...item, status: 'frozen', issueNote: 'Frozen by System Admin' }
-                                    : item
-                                )
-                              )
-                              onUpdateState(
-                                appendAuditLog(state, actor, 'CLUB_FROZEN', club.name, `Froze club ${club.name}`)
+                              updateClubs(
+                                (prev) =>
+                                  prev.map((item) =>
+                                    item.id === club.id
+                                      ? { ...item, status: 'frozen', issueNote: 'Frozen by System Admin' }
+                                      : item
+                                  ),
+                                'CLUB_FROZEN',
+                                club.name,
+                                `Froze club ${club.name}`
                               )
                               onToast(`Froze ${club.name}`)
                             }}
@@ -981,15 +957,16 @@ export function SuperAdminPanel({
                           <button
                             className="sa-btn"
                             onClick={() => {
-                              setManagedClubs((prev) =>
-                                prev.map((item) =>
-                                  item.id === club.id
-                                    ? { ...item, status: 'verified', issueNote: undefined }
-                                    : item
-                                )
-                              )
-                              onUpdateState(
-                                appendAuditLog(state, actor, 'CLUB_UNFROZEN', club.name, `Unfroze club ${club.name}`)
+                              updateClubs(
+                                (prev) =>
+                                  prev.map((item) =>
+                                    item.id === club.id
+                                      ? { ...item, status: 'verified', issueNote: undefined }
+                                      : item
+                                  ),
+                                'CLUB_UNFROZEN',
+                                club.name,
+                                `Unfroze club ${club.name}`
                               )
                               onToast(`Unfroze ${club.name}`)
                             }}
@@ -1012,26 +989,21 @@ export function SuperAdminPanel({
                             className={'sa-btn ' + (hasBadge ? 'primary' : '')}
                             style={{ padding: '4px 10px', fontSize: 12 }}
                             onClick={() => {
-                              setManagedClubs((prev) =>
-                                prev.map((item) =>
-                                  item.id === club.id
-                                    ? {
-                                        ...item,
-                                        badges: hasBadge
-                                          ? item.badges.filter((b) => b !== badge)
-                                          : [...item.badges, badge],
-                                      }
-                                    : item
-                                )
-                              )
-                              onUpdateState(
-                                appendAuditLog(
-                                  state,
-                                  actor,
-                                  hasBadge ? 'CLUB_BADGE_REVOKED' : 'CLUB_BADGE_GRANTED',
-                                  club.name,
-                                  `${hasBadge ? 'Revoked' : 'Granted'} "${badge}" for ${club.name}`
-                                )
+                              updateClubs(
+                                (prev) =>
+                                  prev.map((item) =>
+                                    item.id === club.id
+                                      ? {
+                                          ...item,
+                                          badges: hasBadge
+                                            ? item.badges.filter((b) => b !== badge)
+                                            : [...item.badges, badge],
+                                        }
+                                      : item
+                                  ),
+                                hasBadge ? 'CLUB_BADGE_REVOKED' : 'CLUB_BADGE_GRANTED',
+                                club.name,
+                                `${hasBadge ? 'Revoked' : 'Granted'} "${badge}" for ${club.name}`
                               )
                               onToast(`${hasBadge ? 'Removed' : 'Added'} ${badge}`)
                             }}
