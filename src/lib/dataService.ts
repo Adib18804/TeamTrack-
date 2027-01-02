@@ -725,3 +725,178 @@ export async function respondToJoinRequest(
     status: approve ? 'approved' : 'rejected',
   })
 }
+
+export type TeamInvite = {
+  id: string
+  teamId: string
+  teamName: string
+  fromUserId: string
+  fromUserName: string
+  toUserId: string
+  status: 'pending' | 'accepted' | 'declined'
+}
+
+export type FriendRequest = {
+  id: string
+  fromUserId: string
+  fromUserName: string
+  fromUsername: string
+  toUserId: string
+  toUsername: string
+  status: 'pending' | 'accepted' | 'declined'
+}
+
+export function normalizeUsername(raw: string): string {
+  return raw.trim().replace(/^@+/, '').toLowerCase().replace(/[^a-z0-9_]/g, '')
+}
+
+export async function claimUsername(
+  uid: string,
+  email: string,
+  displayName: string,
+  rawUsername: string
+): Promise<string> {
+  if (!db) throw new Error('Firebase is not configured.')
+  const username = normalizeUsername(rawUsername)
+  if (username.length < 3 || username.length > 24) {
+    throw new Error('Username must be 3-24 characters (letters, numbers, underscore).')
+  }
+  const { doc, getDoc, serverTimestamp, setDoc } = await import('firebase/firestore')
+  const ref = doc(db, 'usernames', username)
+  const snap = await getDoc(ref)
+  if (snap.exists() && snap.data()?.uid !== uid) {
+    throw new Error('@' + username + ' is already taken.')
+  }
+  await setDoc(ref, { uid, username, displayName: displayName || email.split('@')[0] || 'User', email, updatedAt: serverTimestamp() })
+  await setDoc(doc(db, 'users', uid), { uid, username, email, displayName: displayName || email.split('@')[0] || 'User' }, { merge: true })
+  return username
+}
+
+export async function resolveUsername(rawUsername: string): Promise<{ uid: string; username: string; displayName: string; email: string } | null> {
+  if (!db) return null
+  const username = normalizeUsername(rawUsername)
+  if (!username) return null
+  const { doc, getDoc } = await import('firebase/firestore')
+  const snap = await getDoc(doc(db, 'usernames', username))
+  if (!snap.exists()) return null
+  const d = snap.data() as Record<string, unknown>
+  return {
+    uid: String(d.uid || ''),
+    username: String(d.username || username),
+    displayName: String(d.displayName || 'User'),
+    email: String(d.email || ''),
+  }
+}
+
+export async function sendTeamInviteByUsername(
+  teamId: string,
+  teamName: string,
+  fromUser: { uid: string; displayName?: string; email?: string },
+  targetUsername: string
+): Promise<string> {
+  if (!db) throw new Error('Firebase is not configured.')
+  const target = await resolveUsername(targetUsername)
+  if (!target || !target.uid) throw new Error('User @' + normalizeUsername(targetUsername) + ' not found.')
+  if (target.uid === fromUser.uid) throw new Error('You cannot invite yourself.')
+  const { addDoc, collection, serverTimestamp } = await import('firebase/firestore')
+  await addDoc(collection(db, 'teamInvites'), {
+    teamId,
+    teamName,
+    fromUserId: fromUser.uid,
+    fromUserName: fromUser.displayName || fromUser.email || 'Leader',
+    toUserId: target.uid,
+    toUsername: target.username,
+    status: 'pending',
+    createdAt: serverTimestamp(),
+  })
+  return target.username
+}
+
+export function subscribeMyTeamInvites(uid: string, onData: (invites: TeamInvite[]) => void): () => void {
+  if (!db || !uid) { onData([]); return () => {} }
+  let unsub: (() => void) | null = null
+  let cancelled = false
+  import('firebase/firestore').then(({ collection, onSnapshot, query, where }) => {
+    if (cancelled || !db) return
+    const q = query(collection(db, 'teamInvites'), where('toUserId', '==', uid), where('status', '==', 'pending'))
+    unsub = onSnapshot(q, (snap) => {
+      onData(snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>
+        return {
+          id: d.id,
+          teamId: String(data.teamId || ''),
+          teamName: String(data.teamName || 'Team'),
+          fromUserId: String(data.fromUserId || ''),
+          fromUserName: String(data.fromUserName || 'Leader'),
+          toUserId: String(data.toUserId || ''),
+          status: (data.status as TeamInvite['status']) || 'pending',
+        }
+      }))
+    }, () => onData([]))
+  })
+  return () => { cancelled = true; if (unsub) unsub() }
+}
+
+export async function respondToTeamInvite(inviteId: string, teamId: string, uid: string, accept: boolean): Promise<void> {
+  if (!db) throw new Error('Firebase is not configured.')
+  const { arrayUnion, doc, updateDoc } = await import('firebase/firestore')
+  if (accept) {
+    await updateDoc(doc(db, 'teams', teamId), {
+      members: arrayUnion(uid),
+      ['roles.' + uid]: 'member',
+    })
+  }
+  await updateDoc(doc(db, 'teamInvites', inviteId), { status: accept ? 'accepted' : 'declined' })
+}
+
+export async function sendFriendRequestByUsername(
+  fromUser: { uid: string; displayName?: string; email?: string; username?: string },
+  targetUsername: string
+): Promise<string> {
+  if (!db) throw new Error('Firebase is not configured.')
+  const target = await resolveUsername(targetUsername)
+  if (!target || !target.uid) throw new Error('User @' + normalizeUsername(targetUsername) + ' not found.')
+  if (target.uid === fromUser.uid) throw new Error('You cannot add yourself.')
+  const { addDoc, collection, serverTimestamp } = await import('firebase/firestore')
+  await addDoc(collection(db, 'friendRequests'), {
+    fromUserId: fromUser.uid,
+    fromUserName: fromUser.displayName || fromUser.email || 'User',
+    fromUsername: fromUser.username || '',
+    toUserId: target.uid,
+    toUsername: target.username,
+    status: 'pending',
+    createdAt: serverTimestamp(),
+  })
+  return target.username
+}
+
+export function subscribeMyFriendRequests(uid: string, onData: (reqs: FriendRequest[]) => void): () => void {
+  if (!db || !uid) { onData([]); return () => {} }
+  let unsub: (() => void) | null = null
+  let cancelled = false
+  import('firebase/firestore').then(({ collection, onSnapshot, query, where }) => {
+    if (cancelled || !db) return
+    const q = query(collection(db, 'friendRequests'), where('toUserId', '==', uid), where('status', '==', 'pending'))
+    unsub = onSnapshot(q, (snap) => {
+      onData(snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>
+        return {
+          id: d.id,
+          fromUserId: String(data.fromUserId || ''),
+          fromUserName: String(data.fromUserName || 'User'),
+          fromUsername: String(data.fromUsername || ''),
+          toUserId: String(data.toUserId || ''),
+          toUsername: String(data.toUsername || ''),
+          status: (data.status as FriendRequest['status']) || 'pending',
+        }
+      }))
+    }, () => onData([]))
+  })
+  return () => { cancelled = true; if (unsub) unsub() }
+}
+
+export async function respondToFriendRequest(reqId: string, accept: boolean): Promise<void> {
+  if (!db) throw new Error('Firebase is not configured.')
+  const { doc, updateDoc } = await import('firebase/firestore')
+  await updateDoc(doc(db, 'friendRequests', reqId), { status: accept ? 'accepted' : 'declined' })
+}

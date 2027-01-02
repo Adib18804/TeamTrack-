@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { AdminTab } from './components/SuperAdminPanel'
-import { submitJoinRequest, subscribeTeamJoinRequests, respondToJoinRequest, type JoinRequest } from './lib/dataService'
+import { submitJoinRequest, subscribeTeamJoinRequests, respondToJoinRequest, claimUsername, sendTeamInviteByUsername, subscribeMyTeamInvites, respondToTeamInvite, sendFriendRequestByUsername, subscribeMyFriendRequests, respondToFriendRequest, type JoinRequest, type TeamInvite, type FriendRequest } from './lib/dataService'
 import { SupportReportModal } from './components/SupportReportModal'
 import {
   appendAuditLog,
@@ -187,6 +187,11 @@ export function App() {
   const [searchTerm, setSearchTerm] = useState('')
   const [toast, setToast] = useState('')
   const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([])
+  const [teamInvites, setTeamInvites] = useState<TeamInvite[]>([])
+  const [friendRequests, setFriendRequests] = useState<FriendRequest[]>([])
+  const [myUsername, setMyUsername] = useState('')
+  const [inviteUsernameDraft, setInviteUsernameDraft] = useState('')
+  const [friendUsernameDraft, setFriendUsernameDraft] = useState('')
   const [loadError, setLoadError] = useState('')
   const [menu, setMenu] = useState(false)
   const [showMembers, setShowMembers] = useState(false)
@@ -236,6 +241,7 @@ export function App() {
     [teams, activeTeamId]
   )
   useEffect(() => { if (!isFirebaseConfigured || !user || isSuperAdmin || !activeTeam?.id || (activeTeam.role !== 'leader' && activeTeam.role !== 'co-leader')) { setJoinRequests([]); return } return subscribeTeamJoinRequests(activeTeam.id, setJoinRequests) }, [user?.uid, isSuperAdmin, activeTeam?.id, activeTeam?.role])
+  useEffect(() => { if (!isFirebaseConfigured || !user || isSuperAdmin) { setTeamInvites([]); setFriendRequests([]); return } const u1 = subscribeMyTeamInvites(user.uid, setTeamInvites); const u2 = subscribeMyFriendRequests(user.uid, setFriendRequests); return () => { u1(); u2() } }, [user?.uid, isSuperAdmin])
 
   useEffect(() => {
     localStorage.setItem('teamtracks-entered-workspace', String(enteredWorkspace))
@@ -893,7 +899,7 @@ export function App() {
                 ))}
               </nav>
 
-              {(activeTeam.mode ?? 'student') === 'student' && <button
+              {String(activeTeam.mode ?? 'student') === 'club' && <button
                 className={'channel-item ' + (page === 'Club' ? 'active' : '')}
                 onClick={() => navigate('Club')}
               ><Layers3 size={17} /><span>Club tools</span></button>}
@@ -1215,23 +1221,119 @@ export function App() {
                 </span>
               </div>
             )}
-            {page === 'Dashboard' && isFirebaseConfigured && user && !isSuperAdmin && teams.length > 0 && activeTeam?.id && (activeTeam.role === 'leader' || activeTeam.role === 'co-leader') && (
+            {isFirebaseConfigured && user && !isSuperAdmin && teamInvites.length > 0 && (
+              <section className="card" style={{ marginBottom: 16, padding: 16, background: '#0d1117', border: '1px solid #1f6feb', borderRadius: 12, display: 'grid', gap: 10 }}>
+                <strong style={{ fontSize: 14 }}>Direct Team Invites ({teamInvites.length})</strong>
+                {teamInvites.map((inv) => (
+                  <div key={inv.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                    <div style={{ fontSize: 13 }}>
+                      <strong>{inv.teamName}</strong> <span className="muted">invited by {inv.fromUserName}</span>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button className="primary" type="button" onClick={() => respondToTeamInvite(inv.id, inv.teamId, user.uid, true)}>Accept</button>
+                      <button className="outline" type="button" onClick={() => respondToTeamInvite(inv.id, inv.teamId, user.uid, false)}>Decline</button>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
+            {page === 'Dashboard' && isFirebaseConfigured && user && !isSuperAdmin && (
+              <section className="card" style={{ marginBottom: 16, padding: 16, background: '#0d1117', border: '1px solid #21262d', borderRadius: 12, display: 'grid', gap: 10 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <strong style={{ fontSize: 13 }}>Your @username:</strong>
+                    <input value={myUsername} onChange={(e) => setMyUsername(e.target.value)} placeholder="e.g. habu_dev" style={{ width: 150 }} />
+                    <button
+                      className="outline"
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const saved = await claimUsername(user.uid, user.email || '', user.displayName || '', myUsername)
+                          setMyUsername(saved)
+                          setToast('Username @' + saved + ' saved!')
+                        } catch (err) {
+                          setToast(err instanceof Error ? err.message : 'Could not save username.')
+                        }
+                      }}
+                    >
+                      Save Username
+                    </button>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <input value={friendUsernameDraft} onChange={(e) => setFriendUsernameDraft(e.target.value)} placeholder="Add friend @username" style={{ width: 165 }} />
+                    <button
+                      className="outline"
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const uname = await sendFriendRequestByUsername({ uid: user.uid, displayName: user.displayName || '', email: user.email || '', username: myUsername }, friendUsernameDraft)
+                          setToast('Friend request sent to @' + uname)
+                          setFriendUsernameDraft('')
+                        } catch (err) {
+                          setToast(err instanceof Error ? err.message : 'Could not send friend request.')
+                        }
+                      }}
+                    >
+                      Add Friend
+                    </button>
+                  </div>
+                </div>
+                {friendRequests.length > 0 && (
+                  <div style={{ display: 'grid', gap: 6, borderTop: '1px solid #21262d', paddingTop: 8 }}>
+                    <strong style={{ fontSize: 13 }}>Friend Requests</strong>
+                    {friendRequests.map((fr) => (
+                      <div key={fr.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: 13 }}>{fr.fromUserName} {fr.fromUsername ? '(@' + fr.fromUsername + ')' : ''}</span>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button className="primary" type="button" onClick={() => respondToFriendRequest(fr.id, true)}>Accept</button>
+                          <button className="outline" type="button" onClick={() => respondToFriendRequest(fr.id, false)}>Decline</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}            {page === 'Dashboard' && isFirebaseConfigured && user && !isSuperAdmin && teams.length > 0 && activeTeam?.id && (activeTeam.role === 'leader' || activeTeam.role === 'co-leader') && (
               <section className="card" style={{ marginBottom: 16, padding: 16, background: '#0d1117', border: '1px solid #21262d', borderRadius: 12, display: 'grid', gap: 10 }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
                   <div>
                     <strong style={{ fontSize: 14 }}>Team Invite &amp; Join Requests</strong>
                     <div className="muted" style={{ fontSize: 12 }}>Invite Code: <code>{activeTeam.id}</code></div>
                   </div>
-                  <button
-                    className="outline"
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(window.location.origin + '/?join=' + activeTeam.id)
-                      setToast('Invite link copied!')
-                    }}
-                  >
-                    Copy Invite Link
-                  </button>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                    <input
+                      value={inviteUsernameDraft}
+                      onChange={(e) => setInviteUsernameDraft(e.target.value)}
+                      placeholder="Invite by @username"
+                      style={{ minWidth: 160 }}
+                    />
+                    <button
+                      className="primary"
+                      type="button"
+                      onClick={async () => {
+                        if (!inviteUsernameDraft.trim() || !user) return
+                        try {
+                          const uname = await sendTeamInviteByUsername(activeTeam.id, activeTeam.name, { uid: user.uid, displayName: user.displayName || '', email: user.email || '' }, inviteUsernameDraft)
+                          setToast('Direct invite sent to @' + uname)
+                          setInviteUsernameDraft('')
+                        } catch (err) {
+                          setToast(err instanceof Error ? err.message : 'Could not send invite.')
+                        }
+                      }}
+                    >
+                      Send Invite
+                    </button>
+                    <button
+                      className="outline"
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(window.location.origin + '/?join=' + activeTeam.id)
+                        setToast('Invite link copied!')
+                      }}
+                    >
+                      Copy Invite Link
+                    </button>
+                  </div>
                 </div>
                 {joinRequests.length > 0 && (
                   <div style={{ display: 'grid', gap: 8, borderTop: '1px solid #21262d', paddingTop: 10 }}>

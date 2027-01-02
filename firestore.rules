@@ -79,6 +79,40 @@ service cloud.firestore {
       );
     }
 
+    // Unique usernames registry
+    match /usernames/{username} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Direct Team Invites by @username
+    match /teamInvites/{inviteId} {
+      allow create: if signedIn() &&
+        request.resource.data.status == 'pending' &&
+        (isTeamLeader(request.resource.data.teamId) || isTeamCoLeaderOrLeader(request.resource.data.teamId));
+      allow read: if signedIn() && (
+        resource.data.toUserId == request.auth.uid ||
+        resource.data.fromUserId == request.auth.uid ||
+        isTeamLeader(resource.data.teamId)
+      );
+      allow update, delete: if signedIn() && (
+        resource.data.toUserId == request.auth.uid ||
+        isTeamLeader(resource.data.teamId)
+      );
+    }
+
+    // Friend Requests by @username
+    match /friendRequests/{reqId} {
+      allow create: if signedIn() &&
+        request.resource.data.fromUserId == request.auth.uid &&
+        request.resource.data.status == 'pending';
+      allow read, update, delete: if signedIn() && (
+        resource.data.fromUserId == request.auth.uid ||
+        resource.data.toUserId == request.auth.uid
+      );
+    }
+
     function isSystemAdmin() {
       return signedIn() && request.auth.token.email == 'maabtahi818@gmail.com';
     }
