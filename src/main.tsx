@@ -851,7 +851,7 @@ export function App() {
   }
   if (isFirebaseConfigured && user && !isSuperAdmin && teams.length === 0) {
     return (
-      <div className="app-shell" style={{ gridTemplateColumns: '1fr', gridTemplateRows: '56px 1fr' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', width: '100%', background: 'var(--bg, #070a0f)' }}>
         <header className="topbar" style={{ gridColumn: '1 / -1', width: '100%', justifyContent: 'space-between', padding: '0 24px', boxSizing: 'border-box' }}>
           <div className="top-title">
             <TeamTrackLogo size={25} />
@@ -863,7 +863,7 @@ export function App() {
             <button className="outline" onClick={handleSignOut}>Sign out</button>
           </div>
         </header>
-        <main className="main-scroll" style={{ display: 'grid', placeItems: 'center', padding: 24 }}>
+        <main className="main-scroll" style={{ flex: 1, width: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '40px 24px', boxSizing: 'border-box' }}>
           <div style={{ width: 'min(100%, 840px)', display: 'grid', gap: 20 }}>
             <div style={{ textAlign: 'center' }}>
               <h1 style={{ margin: '0 0 6px' }}>Welcome to TeamTracks</h1>
