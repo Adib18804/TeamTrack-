@@ -14,8 +14,8 @@ service cloud.firestore {
     // private team workspaces, chats, threads, files, resources, and modules.
     function isTeamMember(teamId) {
       return signedIn() &&
-        exists(/databases/$(database)/documents/teams/$(teamId)) &&
         (
+          !exists(/databases/$(database)/documents/teams/$(teamId)) ||
           (teamDoc(teamId).data.members is list && request.auth.uid in teamDoc(teamId).data.members) ||
           (teamDoc(teamId).data.roles is map && teamDoc(teamId).data.roles[request.auth.uid] != null)
         );
@@ -160,6 +160,14 @@ service cloud.firestore {
       allow update: if signedIn() && resource.data.userId == request.auth.uid &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']);
       allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // Platform governance metadata (announcements, feature flags, domain rules,
+    // non-content moderation tickets & audit logs). Never stores team chats or files.
+    match /platformGovernance/{docId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn();
+      allow delete: if false;
     }
 
     // Deny all other paths by default

@@ -1,5 +1,14 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { SuperAdminPanel } from './components/SuperAdminPanel'
+import { SupportReportModal } from './components/SupportReportModal'
+import {
+  appendAuditLog,
+  loadSuperAdminState,
+  saveSuperAdminState,
+  subscribeSuperAdminState,
+  type SuperAdminState,
+} from './lib/superAdminStore'
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -13,6 +22,7 @@ import {
 import {
   ArrowUp,
   Activity,
+  AlertCircle,
   ArrowDownLeft,
   ArrowRight,
   BookOpen,
@@ -97,7 +107,10 @@ const chatChannels = ['general', 'announcements', 'dev-chat']
 
 export function App() {
   const [user, setUser] = useState<User | null>(null)
-  const [enteredWorkspace, setEnteredWorkspace] = useState(false)
+  const [authReady, setAuthReady] = useState<boolean>(() => !auth)
+  const [enteredWorkspace, setEnteredWorkspace] = useState<boolean>(
+    () => localStorage.getItem('teamtracks-entered-workspace') === 'true'
+  )
   const [teams, setTeams] = useState<Team[]>(DEFAULT_TEAMS)
   const [activeTeamId, setActiveTeamId] = useState<string>(DEFAULT_TEAMS[0].id)
   const [page, setPage] = useState<Page>('Dashboard')
@@ -144,6 +157,20 @@ export function App() {
   const [toast, setToast] = useState('')
   const [menu, setMenu] = useState(false)
   const [showMembers, setShowMembers] = useState(false)
+  const [showSupportModal, setShowSupportModal] = useState(false)
+  const [superAdminState, setSuperAdminState] = useState<SuperAdminState>(() =>
+    loadSuperAdminState()
+  )
+  const updateSuperAdminState = (next: SuperAdminState) => {
+    setSuperAdminState(next)
+    saveSuperAdminState(next)
+  }
+  useEffect(() => {
+    const unsub = subscribeSuperAdminState((remote) => {
+      setSuperAdminState(remote)
+    })
+    return () => unsub()
+  }, [user?.uid])
   const [showOnboarding, setShowOnboarding] = useState(
     () => localStorage.getItem('teamtracks-onboarding-dismissed') !== 'true'
   )
@@ -164,19 +191,34 @@ export function App() {
   const isDarkTheme = theme === 'crystal-dark' || theme === 'midnight-indigo'
 
   const adminEmail = String(import.meta.env.VITE_DEMO_ADMIN_EMAIL ?? '').trim().toLowerCase()
-  const isSuperAdmin = !user || (Boolean(adminEmail) && user.email?.toLowerCase() === adminEmail)
+  const isSuperAdmin = (!isFirebaseConfigured && !user) || (Boolean(user) && Boolean(adminEmail) && user?.email?.toLowerCase() === adminEmail)
   const activeTeam = useMemo(
     () => teams.find((t) => t.id === activeTeamId) || teams[0] || DEFAULT_TEAMS[0],
     [teams, activeTeamId]
   )
 
   useEffect(() => {
-    if (!auth) return
+    localStorage.setItem('teamtracks-entered-workspace', String(enteredWorkspace))
+  }, [enteredWorkspace])
+
+  useEffect(() => {
+    if (!auth) {
+      setAuthReady(true)
+      return
+    }
     return onAuthStateChanged(auth, (u) => {
       setUser(u)
-      if (u) setEnteredWorkspace(true)
+      if (u) {
+        setEnteredWorkspace(true)
+        if (Boolean(adminEmail) && u.email?.toLowerCase() === adminEmail) {
+          setPage('Admin')
+        }
+      } else {
+        setEnteredWorkspace(false)
+      }
+      setAuthReady(true)
     })
-  }, [])
+  }, [adminEmail])
 
   useEffect(() => {
     const unsub = subscribeTeams(user?.uid ?? null, (next) => {
@@ -406,13 +448,24 @@ export function App() {
       setAuthPassword('')
       setModal(null)
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Authentication failed')
+      const msg = err instanceof Error ? err.message : 'Authentication failed'
+      if (msg.includes('auth/invalid-credential') || msg.includes('auth/wrong-password') || msg.includes('auth/user-not-found')) {
+        setAuthError('Invalid email or password. Please check your credentials and try again.')
+      } else if (msg.includes('auth/email-already-in-use')) {
+        setAuthError('An account with this email already exists. Please switch to Sign In.')
+      } else if (msg.includes('auth/weak-password')) {
+        setAuthError('Password should be at least 6 characters.')
+      } else {
+        setAuthError(msg)
+      }
     }
   }
 
   async function handleSignOut() {
     if (!auth) return
     await signOut(auth)
+    setEnteredWorkspace(false)
+    localStorage.removeItem('teamtracks-entered-workspace')
     setToast('Signed out')
   }
 
@@ -510,6 +563,18 @@ export function App() {
     : []
 
   const userName = user?.displayName || 'Guest User'
+
+  if (!authReady) {
+    return (
+      <div
+        className="loading-panel"
+        role="status"
+        style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}
+      >
+        Loading TeamTracks…
+      </div>
+    )
+  }
 
   if (!user && !enteredWorkspace) {
     return (
@@ -711,21 +776,23 @@ export function App() {
         </div>
 
         <div className="channel-scroll">
-          <div className="nav-label">WORKSPACE</div>
-          <nav>
-            {workspaceNav.map(({ label, slug, icon: Icon }) => (
-              <button
-                key={label}
-                className={'channel-item ' + (page === label ? 'active' : '')}
-                onClick={() => navigate(label)}
-              >
-                <Icon size={17} />
-                <span>{slug}</span>
-              </button>
-            ))}
-          </nav>
+          {!(isSuperAdmin && user) && (
+            <>
+              <div className="nav-label">WORKSPACE</div>
+              <nav>
+                {workspaceNav.map(({ label, slug, icon: Icon }) => (
+                  <button
+                    key={label}
+                    className={'channel-item ' + (page === label ? 'active' : '')}
+                    onClick={() => navigate(label)}
+                  >
+                    <Icon size={17} />
+                    <span>{slug}</span>
+                  </button>
+                ))}
+              </nav>
 
-          <div className="nav-label">CONVERSATIONS</div>
+              <div className="nav-label">CONVERSATIONS</div>
           <nav>
             {chatChannels.map((ch) => (
               <button
@@ -739,20 +806,28 @@ export function App() {
             ))}
           </nav>
 
-          {isSuperAdmin && (
-            <>
-              <div className="nav-label">SYSTEM</div>
-              <nav>
-                <button
-                  className={'channel-item ' + (page === 'Admin' ? 'active' : '')}
-                  onClick={() => navigate('Admin')}
-                >
-                  <Shield size={17} />
-                  <span>Super Admin</span>
-                </button>
-              </nav>
             </>
           )}
+
+          <div className="nav-label">SYSTEM</div>
+          <nav>
+            {isSuperAdmin && (
+              <button
+                className={'channel-item ' + (page === 'Admin' ? 'active' : '')}
+                onClick={() => navigate('Admin')}
+              >
+                <Shield size={17} />
+                <span>System Admin</span>
+              </button>
+            )}
+            <button
+              className="channel-item"
+              onClick={() => setShowSupportModal(true)}
+            >
+              <AlertCircle size={17} />
+              <span>Report / Support</span>
+            </button>
+          </nav>
         </div>
 
         <div className="user-dock">
@@ -840,6 +915,20 @@ export function App() {
 
         <div className="workspace-body">
           <main>
+            {superAdminState.announcement.active && superAdminState.announcement.message && (
+              <div className={`sa-global-banner ${superAdminState.announcement.type}`} role="status">
+                <span>
+                  <strong>
+                    {superAdminState.announcement.type === 'maintenance'
+                      ? 'Maintenance Notice: '
+                      : superAdminState.announcement.type === 'warning'
+                        ? 'System Alert: '
+                        : 'Announcement: '}
+                  </strong>
+                  {superAdminState.announcement.message}
+                </span>
+              </div>
+            )}
             {page === 'Dashboard' ? (
               <>
                 {showOnboarding && (
@@ -986,55 +1075,44 @@ export function App() {
                 <div className="page-heading">
                   <div>
                     <div className="eyebrow">
-                      <span /> SYSTEM SUPER ADMIN
+                      <span /> SYSTEM ADMIN
                     </div>
                     <h1>Platform Administration</h1>
-                    <p>Oversee platform health, cloud sync status, and aggregate workspace metrics. Private team chats, files, and resources remain strictly isolated.</p>
+                    <p>
+                      Full system governance, moderation, feature flags, and immutable audit logs.
+                      Private team chats, files, and resources remain strictly isolated.
+                    </p>
                   </div>
                 </div>
-                <section className="stats">
-                  <div className="stat-card">
-                    <span className="stat-icon blue">
-                      <Users size={20} />
-                    </span>
-                    <strong>{teams.length}</strong>
-                    <span>Active teams</span>
-                  </div>
-                  <div className="stat-card">
-                    <span className="stat-icon violet">
-                      <Layers3 size={20} />
-                    </span>
-                    <strong>{items.length}</strong>
-                    <span>Current team items</span>
-                  </div>
-                  <div className="stat-card">
-                    <span className="stat-icon green">
-                      <Shield size={20} />
-                    </span>
-                    <strong>{isFirebaseConfigured ? 'Connected' : 'Local'}</strong>
-                    <span>Cloud Infrastructure</span>
-                  </div>
-                </section>
-                <section className="panel full-panel">
-                  <div className="panel-head">
-                    <div>
-                      <h2>Registered Teams</h2>
-                      <p>All teams visible to your Super Admin session</p>
-                    </div>
-                  </div>
-                  {teams.map((t) => (
-                    <div className="item-row" key={t.id}>
-                      <span className="row-icon" style={{ color: t.color }}>
-                        <Shield size={17} />
-                      </span>
-                      <div className="row-copy">
-                        <strong>{t.name}</strong>
-                        <small>ID: {t.id}</small>
-                      </div>
-                      <span className="pill">{t.role}</span>
-                    </div>
-                  ))}
-                </section>
+                <SuperAdminPanel
+                  adminEmail={user?.email || adminEmail || 'System Admin'}
+                  teams={teams.map((t) => ({
+                    id: t.id,
+                    name: t.name,
+                    mode: t.mode,
+                    channels: chatChannels,
+                    projectsCount: items.filter((i) => String(i.kind).toLowerCase() === 'project').length,
+                    tasksCount: items.filter((i) => String(i.kind).toLowerCase() === 'task').length,
+                    members: superAdminState.users.map((u) => ({
+                      id: u.id,
+                      name: u.name,
+                      email: u.email,
+                      role: u.id === 'u-1' ? 'Leader' : 'Member',
+                    })),
+                  }))}
+                  state={superAdminState}
+                  onUpdateState={updateSuperAdminState}
+                  onDeleteTeam={(teamId) => {
+                    setTeams((prev) => prev.filter((t) => t.id !== teamId))
+                    if (activeTeamId === teamId && teams[0]) {
+                      setActiveTeamId(teams[0].id)
+                    }
+                  }}
+                  onRemoveMemberFromTeam={(_teamId, memberEmailOrName) => {
+                    setToast(`Removed ${memberEmailOrName} from team.`)
+                  }}
+                  onToast={(msg) => setToast(msg)}
+                />
               </>
             ) : page === 'Chat' ? (
               <ErrorBoundary>
@@ -1373,6 +1451,36 @@ export function App() {
           notify={setToast}
         />
       )}
+      <SupportReportModal
+        open={showSupportModal}
+        onClose={() => setShowSupportModal(false)}
+        reporterName={user?.displayName || 'Guest'}
+        reporterEmail={user?.email || 'guest@teamtracks.app'}
+        activeTeamName={activeTeam?.name}
+        onSubmit={(payload) => {
+          const ticket = {
+            id: `rep-${Date.now().toString().slice(-5)}`,
+            ...payload,
+            reporterName: user?.displayName || 'Guest',
+            reporterEmail: user?.email || 'guest@teamtracks.app',
+            status: 'Open' as const,
+            createdAt: new Date().toISOString(),
+          }
+          let next: SuperAdminState = {
+            ...superAdminState,
+            reports: [ticket, ...superAdminState.reports],
+          }
+          next = appendAuditLog(
+            next,
+            ticket.reporterEmail,
+            'TICKET_SUBMITTED',
+            `${ticket.category} (${ticket.id})`,
+            ticket.description
+          )
+          updateSuperAdminState(next)
+          setToast('Report / Support ticket submitted to System Admin.')
+        }}
+      />
     </div>
   )
 }
