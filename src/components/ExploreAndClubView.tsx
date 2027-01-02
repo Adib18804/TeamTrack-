@@ -8,6 +8,7 @@ export interface ClubShowcase {
   slug: string
   tagline: string
   members: number
+  color: string
   badges: string[]
   following?: boolean
 }
@@ -33,6 +34,7 @@ const INITIAL_CLUBS: ClubShowcase[] = [
     slug: '/club/diu-cpc',
     tagline: 'Competitive programming, hackathons, and peer mentorship.',
     members: 640,
+    color: '#3b82f6',
     badges: ['🏆 Hackathon Champion', '💻 Coding Contest Host', '🌟 500+ Members'],
   },
   {
@@ -42,6 +44,7 @@ const INITIAL_CLUBS: ClubShowcase[] = [
     slug: '/club/buet-robotics',
     tagline: 'Autonomous rovers, embedded systems, and national robocon.',
     members: 410,
+    color: '#10b981',
     badges: ['🔬 Top Research Club', '🤖 Robocon Finalist'],
   },
   {
@@ -51,6 +54,7 @@ const INITIAL_CLUBS: ClubShowcase[] = [
     slug: '/club/nsu-esports',
     tagline: 'Inter-university Valorant, FIFA, and competitive scrims.',
     members: 520,
+    color: '#8b5cf6',
     badges: ['🎮 Esports Winner', '🌟 500+ Members'],
   },
 ]
@@ -138,53 +142,101 @@ export function ExploreAndClubView({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 1120, margin: '0 auto', width: '100%' }}>
+      {/* Header & Search */}
+      <div
+        className="card"
+        style={{
+          padding: 22,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 16,
+        }}
+      >
         <div>
           <span className="pill">Public Discovery · Clubs & Feed</span>
-          <h2 style={{ margin: '6px 0 4px' }}>Explore University Clubs & Daily Feed</h2>
-          <p className="muted" style={{ margin: 0 }}>
+          <h2 style={{ margin: '8px 0 4px', fontSize: 22 }}>Explore University Clubs & Daily Feed</h2>
+          <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
             Discover verified campus clubs, achievement badges, and LinkedIn-style daily updates.
           </p>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Search size={16} className="muted-icon" />
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            background: 'var(--main-bg)',
+            border: '1px solid var(--border)',
+            borderRadius: 10,
+            padding: '6px 12px',
+            width: '100%',
+            maxWidth: 320,
+          }}
+        >
+          <Search size={16} className="muted-icon" style={{ flexShrink: 0 }} />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search club or university (DIU, BUET, NSU)..."
-            style={{ minWidth: 240 }}
+            placeholder="Search club or university..."
+            style={{ border: 'none', background: 'transparent', width: '100%', padding: 0, outline: 'none' }}
           />
         </div>
       </div>
 
       {/* Public Club Showcase Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
         {filteredClubs.map((club) => (
-          <div key={club.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Building2 size={16} />
-                  <strong>{club.name}</strong>
+          <div
+            key={club.id}
+            className="card"
+            style={{
+              padding: 20,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+              borderTop: `3px solid ${club.color}`,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 10,
+                    background: club.color,
+                    color: '#fff',
+                    display: 'grid',
+                    placeItems: 'center',
+                    fontWeight: 700,
+                    fontSize: 13,
+                    flexShrink: 0,
+                  }}
+                >
+                  {club.university}
                 </div>
-                <small className="muted">
-                  {club.university} · {club.slug} · <Users size={11} style={{ display: 'inline' }} /> {club.members} members
-                </small>
+                <div>
+                  <strong style={{ fontSize: 15, display: 'block', lineHeight: 1.3 }}>{club.name}</strong>
+                  <small className="muted" style={{ fontSize: 12 }}>
+                    {club.slug} · <Users size={11} style={{ display: 'inline', verticalAlign: 'middle' }} /> {club.members}
+                  </small>
+                </div>
               </div>
               <button
                 type="button"
                 className={club.following ? 'outline' : 'primary'}
-                style={{ padding: '5px 10px', fontSize: 12 }}
+                style={{ padding: '6px 12px', fontSize: 12, flexShrink: 0 }}
                 onClick={() => toggleFollow(club.id)}
               >
                 {club.following ? 'Following' : 'Follow'}
               </button>
             </div>
-            <p className="muted" style={{ margin: 0, fontSize: 13 }}>{club.tagline}</p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5 }}>{club.tagline}</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 'auto' }}>
               {club.badges.map((b) => (
-                <span key={b} className="pill" style={{ fontSize: 11 }}>
+                <span key={b} className="pill" style={{ fontSize: 11.5, padding: '4px 9px' }}>
                   <Award size={11} style={{ marginRight: 4 }} />
                   {b}
                 </span>
@@ -195,49 +247,61 @@ export function ExploreAndClubView({
       </div>
 
       {/* LinkedIn-Style Daily Club Feed */}
-      <div className="card">
-        <h3 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Sparkles size={17} /> Public Club Feed
+      <div className="card" style={{ padding: 22 }}>
+        <h3 style={{ marginTop: 0, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 17 }}>
+          <Sparkles size={18} /> Public Club Feed
         </h3>
-        <form onSubmit={handlePublishPost} style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
+        <form onSubmit={handlePublishPost} style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 22 }}>
           <textarea
-            rows={2}
+            rows={3}
             value={newPost}
             onChange={(e) => setNewPost(e.target.value)}
             placeholder="Share a club announcement, hackathon win, or recruitment update..."
+            style={{ padding: 12, borderRadius: 10 }}
           />
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-            <select value={newTag} onChange={(e) => setNewTag(e.target.value)}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <select value={newTag} onChange={(e) => setNewTag(e.target.value)} style={{ padding: '8px 12px', borderRadius: 8 }}>
               <option value="Announcement">Announcement</option>
               <option value="Hackathon">Hackathon</option>
               <option value="Research">Research</option>
               <option value="Recruitment">Recruitment</option>
               <option value="Esports">Esports</option>
             </select>
-            <button type="submit" className="primary">
+            <button type="submit" className="primary" style={{ padding: '8px 16px' }}>
               <Plus size={15} /> Post Update
             </button>
           </div>
         </form>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {posts.map((post) => (
-            <div key={post.id} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 14 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <div>
-                  <strong>{post.clubName}</strong>
-                  <small className="muted" style={{ display: 'block' }}>
-                    {post.author} · {post.university} · {post.time}
-                  </small>
+            <div
+              key={post.id}
+              style={{
+                border: '1px solid var(--border)',
+                borderRadius: 12,
+                padding: 18,
+                background: 'var(--main-bg)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <Building2 size={18} className="muted-icon" />
+                  <div>
+                    <strong style={{ fontSize: 14.5 }}>{post.clubName}</strong>
+                    <small className="muted" style={{ display: 'block', fontSize: 12 }}>
+                      {post.author} · {post.university} · {post.time}
+                    </small>
+                  </div>
                 </div>
                 <span className="pill">{post.tag}</span>
               </div>
-              <p style={{ margin: '8px 0 12px', fontSize: 14 }}>{post.content}</p>
-              <div style={{ display: 'flex', gap: 14 }}>
+              <p style={{ margin: '10px 0 14px', fontSize: 14, lineHeight: 1.55 }}>{post.content}</p>
+              <div style={{ display: 'flex', gap: 10 }}>
                 <button
                   type="button"
                   className="outline"
-                  style={{ padding: '4px 10px', fontSize: 12 }}
+                  style={{ padding: '5px 12px', fontSize: 12 }}
                   onClick={() => toggleLike(post.id)}
                 >
                   <Heart size={13} fill={post.liked ? 'currentColor' : 'none'} /> {post.likes}
@@ -245,7 +309,7 @@ export function ExploreAndClubView({
                 <button
                   type="button"
                   className="outline"
-                  style={{ padding: '4px 10px', fontSize: 12 }}
+                  style={{ padding: '5px 12px', fontSize: 12 }}
                   onClick={() => onNotify('Comments thread opened')}
                 >
                   <MessageCircle size={13} /> {post.comments}
@@ -253,7 +317,7 @@ export function ExploreAndClubView({
                 <button
                   type="button"
                   className="outline"
-                  style={{ padding: '4px 10px', fontSize: 12 }}
+                  style={{ padding: '5px 12px', fontSize: 12 }}
                   onClick={() => onNotify('Public post link copied!')}
                 >
                   <Share2 size={13} /> Share

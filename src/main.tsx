@@ -128,6 +128,7 @@ export function App() {
   const [showTeamMenu, setShowTeamMenu] = useState(false)
   const [showProfileMenu, setShowProfileMenu] = useState(false)
   const [authMode, setAuthMode] = useState<'signin' | 'register'>('signin')
+  const [authAccountType, setAuthAccountType] = useState<'personal' | 'club'>('personal')
   const [authName, setAuthName] = useState('')
   const [authEmail, setAuthEmail] = useState('')
   const [authPassword, setAuthPassword] = useState('')
@@ -643,13 +644,35 @@ export function App() {
                 <form onSubmit={handleEmailAuth}>
                   {authMode === 'register' && (
                     <>
+                      <div className="domain-picker-group">
+                        <div className="domain-picker-label">
+                          <span>Account Type</span>
+                          <small>{authAccountType === 'club' ? 'Official Club Profile' : 'Personal / Student'}</small>
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                          <button
+                            type="button"
+                            className={authAccountType === 'personal' ? 'primary' : 'outline'}
+                            onClick={() => setAuthAccountType('personal')}
+                          >
+                            Student / Personal
+                          </button>
+                          <button
+                            type="button"
+                            className={authAccountType === 'club' ? 'primary' : 'outline'}
+                            onClick={() => setAuthAccountType('club')}
+                          >
+                            University Club
+                          </button>
+                        </div>
+                      </div>
                       <label>
-                        Full name
+                        {authAccountType === 'club' ? 'Club Name' : 'Full name'}
                         <input
                           required
                           value={authName}
                           onChange={(e) => setAuthName(e.target.value)}
-                          placeholder="e.g. Adib Rahman"
+                          placeholder={authAccountType === 'club' ? 'e.g. DIU Computer & Programming Club' : 'e.g. Adib Rahman'}
                         />
                       </label>
                       <label>
@@ -1350,13 +1373,35 @@ export function App() {
                 <form onSubmit={handleEmailAuth}>
                   {authMode === 'register' && (
                     <>
+                      <div className="domain-picker-group">
+                        <div className="domain-picker-label">
+                          <span>Account Type</span>
+                          <small>{authAccountType === 'club' ? 'Official Club Profile' : 'Personal / Student'}</small>
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                          <button
+                            type="button"
+                            className={authAccountType === 'personal' ? 'primary' : 'outline'}
+                            onClick={() => setAuthAccountType('personal')}
+                          >
+                            Student / Personal
+                          </button>
+                          <button
+                            type="button"
+                            className={authAccountType === 'club' ? 'primary' : 'outline'}
+                            onClick={() => setAuthAccountType('club')}
+                          >
+                            University Club
+                          </button>
+                        </div>
+                      </div>
                       <label>
-                        Full name
+                        {authAccountType === 'club' ? 'Club Name' : 'Full name'}
                         <input
                           required
                           value={authName}
                           onChange={(e) => setAuthName(e.target.value)}
-                          placeholder="e.g. Adib Rahman"
+                          placeholder={authAccountType === 'club' ? 'e.g. DIU Computer & Programming Club' : 'e.g. Adib Rahman'}
                         />
                       </label>
                       <label>

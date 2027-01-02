@@ -2140,15 +2140,16 @@ html[data-theme='soft-ice'] .ambient-orb {
 
 .team-switcher-menu {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + 6px);
   left: 12px;
   right: 12px;
   background: var(--card-bg);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 6px;
-  z-index: 60;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  border-radius: 14px;
+  padding: 8px;
+  z-index: 80;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(12px);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -2159,19 +2160,25 @@ html[data-theme='soft-ice'] .ambient-orb {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 10px;
-  border-radius: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
   border: none;
   background: transparent;
   color: var(--text);
   cursor: pointer;
   font-size: 13px;
+  font-weight: 500;
   text-align: left;
+  transition: background 0.15s ease;
 }
 
-.team-switcher-item:hover,
-.team-switcher-item.active {
+.team-switcher-item:hover {
   background: var(--hover-bg);
+}
+
+.team-switcher-item.active {
+  background: rgba(59, 130, 246, 0.14);
+  color: var(--accent);
 }
 
 .top-profile-wrap {
