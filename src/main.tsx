@@ -102,7 +102,7 @@ const workspaceNav: { label: Page; slug: string; icon: React.ComponentType<{ siz
   { label: 'Learning', slug: 'Learning', icon: GraduationCap },
   { label: 'Research', slug: 'Research', icon: BookOpen },
   { label: 'Resources', slug: 'Resources', icon: FileText },
-  { label: 'ProSuite', slug: 'Pro Suite', icon: Layers3 },
+
   { label: 'Activity', slug: 'Activity', icon: Activity },
   { label: 'Explore', slug: 'Explore Clubs', icon: Compass },
 ]
@@ -117,7 +117,7 @@ function TeamTrackLogo({ size = 24 }: { size?: number }) {
 }
 
 const chatChannels = ['general', 'announcements', 'dev-chat']
-const navigablePages: Page[] = ['Dashboard', 'Projects', 'Tasks', 'Learning', 'Research', 'Resources', 'Chat', 'Activity', 'Explore', 'ProSuite', 'Club']
+const navigablePages: Page[] = ['Dashboard', 'Projects', 'Tasks', 'Learning', 'Research', 'Resources', 'Chat', 'Activity', 'Explore', 'Club']
 
 function pageFromUrl(): Page {
   const view = new URLSearchParams(window.location.search).get('view')
@@ -1627,7 +1627,7 @@ export function App() {
                   />
                 </Suspense>
               </ErrorBoundary>
-            ) : page === 'ProSuite' ? (
+            ) : false ? (
               <ProModeView team={activeTeam} uid={user?.uid ?? null} onToast={setToast} />
             ) : page === 'Club' ? (
               <><div className="page-heading"><div><div className="eyebrow"><span /> CLUB WORKSPACE</div>
