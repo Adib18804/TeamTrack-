@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+import { subscribeAllUsersForAdmin, subscribeAllTeamsForAdmin, type AdminLiveUser, type AdminLiveTeam } from '../lib/dataService'
 import { useMemo, useState } from 'react'
 import {
   Activity,
@@ -109,6 +111,9 @@ export function SuperAdminPanel({
   }
   const [clubSearch, setClubSearch] = useState('')
   const [search, setSearch] = useState('')
+  const [liveUsers, setLiveUsers] = useState<AdminLiveUser[]>([])
+  const [liveTeams, setLiveTeams] = useState<AdminLiveTeam[]>([])
+  useEffect(() => { const u1 = subscribeAllUsersForAdmin(setLiveUsers); const u2 = subscribeAllTeamsForAdmin(setLiveTeams); return () => { u1(); u2() } }, [])
   const [inspectTeamId, setInspectTeamId] = useState<string | null>(null)
   const [announcementEdit, setAnnouncementEdit] = useState<{
     source: SuperAdminState['announcement']
@@ -1031,6 +1036,44 @@ export function SuperAdminPanel({
       )}
 
       {/* TEAMS TAB */}
+      {tab === 'teams' && liveTeams.length > 0 && (
+        <section className="card" style={{ padding: 18, marginBottom: 16, display: 'grid', gap: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h3 style={{ margin: 0 }}>Live Workspaces ({liveTeams.length})</h3>
+            <span className="pill">Metadata &amp; Roles Only (No Chats/Files)</span>
+          </div>
+          {liveTeams.map((lt) => {
+            const userMap = new Map(liveUsers.map((u) => [u.uid, u]))
+            const fmtUser = (uid: string) => {
+              const u = userMap.get(uid)
+              return u ? `${u.name} (${u.email || u.uid})` : uid
+            }
+            const leaders = Object.entries(lt.roles).filter(([, r]) => r === 'leader').map(([uid]) => uid)
+            if (lt.createdBy && !leaders.includes(lt.createdBy)) leaders.unshift(lt.createdBy)
+            const coLeaders = Object.entries(lt.roles).filter(([, r]) => r === 'co-leader').map(([uid]) => uid)
+            const members = lt.members.filter((uid) => !leaders.includes(uid) && !coLeaders.includes(uid))
+            return (
+              <div key={lt.id} style={{ padding: 14, borderRadius: 12, border: '1px solid rgba(255,255,255,0.08)', display: 'grid', gap: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong>{lt.name}</strong>
+                  <span className="pill">{lt.mode} • {lt.members.length} members</span>
+                </div>
+                <div className="muted" style={{ fontSize: 12.5 }}>
+                  <strong>Leader:</strong> {leaders.length ? leaders.map(fmtUser).join(', ') : '—'}
+                </div>
+                {coLeaders.length > 0 && (
+                  <div className="muted" style={{ fontSize: 12.5 }}>
+                    <strong>Co-Leaders:</strong> {coLeaders.map(fmtUser).join(', ')}
+                  </div>
+                )}
+                <div className="muted" style={{ fontSize: 12.5 }}>
+                  <strong>Members:</strong> {members.length ? members.map(fmtUser).join(', ') : 'None'}
+                </div>
+              </div>
+            )
+          })}
+        </section>
+      )}
       {tab === 'teams' && (
         <div className="sa-list-panel">
           {filteredTeams.map((team) => {
@@ -1114,6 +1157,20 @@ export function SuperAdminPanel({
       )}
 
       {/* USERS TAB */}
+      {tab === 'users' && liveUsers.length > 0 && (
+        <section className="card" style={{ padding: 18, marginBottom: 16, display: 'grid', gap: 10 }}>
+          <h3 style={{ margin: 0 }}>Live Registered Users ({liveUsers.length})</h3>
+          {liveUsers.map((lu) => (
+            <div key={lu.uid} title={`${lu.name} • ${lu.email} • @${lu.username || 'no-username'}`} style={{ padding: 12, borderRadius: 10, border: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <div>
+                <strong>{lu.name}</strong> {lu.username && <span className="pill">@{lu.username}</span>}
+                <div className="muted" style={{ fontSize: 12 }}>{lu.email} {lu.university ? '• ' + lu.university : ''} • UID: {lu.uid}</div>
+              </div>
+              <span className="pill">Active</span>
+            </div>
+          ))}
+        </section>
+      )}
       {tab === 'users' && (
         <div className="sa-list-panel">
           {filteredUsers.map((u) => (

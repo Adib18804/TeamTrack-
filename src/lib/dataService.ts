@@ -1018,3 +1018,65 @@ export async function logClientError(message: string, source = 'app'): Promise<v
     // ignore logging failures
   }
 }
+
+export type AdminLiveUser = {
+  uid: string
+  name: string
+  email: string
+  username: string
+  university: string
+}
+
+export type AdminLiveTeam = {
+  id: string
+  name: string
+  mode: string
+  createdBy: string
+  members: string[]
+  roles: Record<string, string>
+}
+
+export function subscribeAllUsersForAdmin(onData: (users: AdminLiveUser[]) => void): () => void {
+  if (!db) { onData([]); return () => {} }
+  let unsub: (() => void) | null = null
+  let cancelled = false
+  import('firebase/firestore').then(({ collection, onSnapshot }) => {
+    if (cancelled || !db) return
+    unsub = onSnapshot(collection(db, 'users'), (snap) => {
+      onData(snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>
+        return {
+          uid: d.id,
+          name: String(data.displayName || data.name || 'User'),
+          email: String(data.email || ''),
+          username: String(data.username || ''),
+          university: String(data.university || ''),
+        }
+      }))
+    }, () => onData([]))
+  })
+  return () => { cancelled = true; if (unsub) unsub() }
+}
+
+export function subscribeAllTeamsForAdmin(onData: (teams: AdminLiveTeam[]) => void): () => void {
+  if (!db) { onData([]); return () => {} }
+  let unsub: (() => void) | null = null
+  let cancelled = false
+  import('firebase/firestore').then(({ collection, onSnapshot }) => {
+    if (cancelled || !db) return
+    unsub = onSnapshot(collection(db, 'teams'), (snap) => {
+      onData(snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>
+        return {
+          id: d.id,
+          name: String(data.name || 'Untitled Team'),
+          mode: String(data.mode || 'student'),
+          createdBy: String(data.createdBy || ''),
+          members: Array.isArray(data.members) ? data.members.map(String) : [],
+          roles: (data.roles && typeof data.roles === 'object') ? (data.roles as Record<string, string>) : {},
+        }
+      }))
+    }, () => onData([]))
+  })
+  return () => { cancelled = true; if (unsub) unsub() }
+}
